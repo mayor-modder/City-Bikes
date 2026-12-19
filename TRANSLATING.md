@@ -1,22 +1,28 @@
 # City Bikes translations
 
-Version 1.0.0 ships the original English text and 11 AI-generated interface translations. Those translations are unreviewed. A full progress bar means that strings have translations. Approval is a separate step.
+City Bikes 1.0.0 includes the original English text and 11 unreviewed AI translations. Even if Crowdin shows **100% translated**, you can still suggest more natural wording or correct mistakes.
 
-## For contributors
+## Suggest a correction
 
-1. Open [City Bikes on Crowdin](https://crowdin.com/project/city-bikes). If you need an invitation, [request access on GitHub](https://github.com/mayor-modder/City-Bikes/issues/new?title=Translation%20access) and name the language you want to improve. Keep email addresses out of public issues.
-2. Select your language and open `CityBikes.json`. Suggest a translation, vote for a good suggestion or leave a comment for context.
-3. A proofreader approves the wording in Crowdin. The next sync brings approved changes into the source for a future mod update.
+1. Open the [public City Bikes project on Crowdin](https://crowdin.com/project/city-bikes), sign in and choose your language. You don’t need to open a GitHub issue or post your email address.
+2. If you see **Join**, select it to [request access to that language](https://support.crowdin.com/for-translators/). You can track your request under **Projects → Pending** while the project team reviews it.
+3. Open `CityBikes.json` and find the text you want to improve. Submit your wording, vote for an existing suggestion or leave a comment explaining the problem.
+
+A proofreader reviews suggestions in Crowdin. Approved corrections reach players in a future mod update.
+
+## Writing tips
 
 - Keep City Bikes as the mod name. The artwork on station signs is maintained separately.
-- Keep every placeholder exactly as written, including the braces. Move it to suit the sentence. Use a short label followed by a number if a noun would need several plural forms.
+- Keep placeholders such as `{count}` and `{capacity}` exactly as written, including the braces. You can move them to suit the sentence. Use a short label followed by a number if a noun would need several plural forms.
 - The station count means vehicles people can borrow there now. The citywide count also includes vehicles in transit. Reserved vehicles count as rented.
 - A collection is a pickup by a service vehicle. A rental starts when a rider picks up a bike or scooter. Recovery means retrieving cargo after losing a delivery vehicle.
 - Check that the menu labels fit and match the terms used in the game. Report clipping with the language and screen resolution.
 
-## Accepting corrections
+## For maintainers
 
-Invite contributors as translators for their language from [Members](https://crowdin.com/project/city-bikes/members). A project owner or proofreader can review competing suggestions and approve the one that should ship. Unreviewed suggestions stay in Crowdin.
+Review language requests in Crowdin. If you miss a request, check **Users & Roles** in your [Crowdin notification settings](https://support.crowdin.com/account-notifications/). Approving a [join request](https://support.crowdin.com/project-settings/security-permissions/) lets that person suggest translations for the language. A project owner or proofreader reviews the wording separately and approves the version to include in the mod.
+
+### Import approved corrections
 
 Run the following commands from the repository root with Node.js 22 or later and the [Crowdin CLI](https://crowdin.github.io/crowdin-cli/). Set `CROWDIN_PROJECT_ID` and `CROWDIN_PERSONAL_TOKEN` in the environment for the CLI. Keep credentials out of the repository.
 

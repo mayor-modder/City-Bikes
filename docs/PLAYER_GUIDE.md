@@ -52,7 +52,7 @@ Use **Options > City Bikes** to adjust collection hours, vehicle limits and stoc
 
 City Bikes follows the game's interface language. English is the original. The 11 other interface translations in 1.0.0 were generated with AI and are awaiting human review. All text is included in the mod. Changing language takes no network connection.
 
-You can [suggest corrections on Crowdin](https://crowdin.com/project/city-bikes). If you need an invitation, [request access on GitHub](https://github.com/mayor-modder/City-Bikes/issues/new?title=Translation%20access) and mention your language. Approved edits appear in a future mod update.
+To suggest a correction, sign in to [City Bikes on Crowdin](https://crowdin.com/project/city-bikes) and choose your language. If Crowdin shows **Join**, select it and wait for the project team to approve your request. Open `CityBikes.json` to suggest wording, even for text marked as translated. Approved edits appear in a future mod update.
 
 ## Reporting an issue
 

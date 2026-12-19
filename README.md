@@ -8,7 +8,7 @@ This build targets Cities: Skylines II 1.7.0f1. Back up your city first and keep
 
 ## Translations
 
-City Bikes follows the game's interface language. Version 1.0.0 includes English and 11 AI-generated translations awaiting human review. Help improve the wording in [Crowdin](https://crowdin.com/project/city-bikes). The [translation guide](TRANSLATING.md) explains how to request access, suggest edits and bring approved changes into the next build.
+City Bikes follows the game's interface language. Version 1.0.0 includes English and 11 AI-generated translations awaiting human review. Choose your language in the [public Crowdin project](https://crowdin.com/project/city-bikes) to suggest a correction. The [translation guide](TRANSLATING.md) explains how to join, suggest edits and bring approved changes into the next build.
 
 ## License
 
