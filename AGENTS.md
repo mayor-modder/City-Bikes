@@ -1,10 +1,10 @@
-# City Bikeshare agent guide
+# City Bikes agent guide
 
 ## Project
 
 City Bikes is an experimental Cities: Skylines II gameplay mod for shared bicycles, scooters, station inventory and physical fleet redistribution. This is a standalone project. Assembly, namespace and prefab identities use `BikesharePrototype` or `Bikeshareprototype`; preserve them for save compatibility.
 
-The authoritative remote is `https://github.com/mayor-modder/Cities2-CityBikeshare.git` (`origin`). Before repository investigation, diagnosis, planning, branching, building or implementation, run `git fetch origin --prune` and inspect the refreshed branch/tip. If fetching fails, stop and report the baseline as unverified. Do not blindly pull a detached, dirty or user-owned checkout; identify the intended target and use an isolated worktree when needed.
+The authoritative remote is `https://github.com/mayor-modder/City-Bikes.git` (`origin`). Before repository investigation, diagnosis, planning, branching, building or implementation, run `git fetch origin --prune` and inspect the refreshed branch/tip. If fetching fails, stop and report the baseline as unverified. Do not blindly pull a detached, dirty or user-owned checkout; identify the intended target and use an isolated worktree when needed.
 
 Keep changes scoped and preserve CRLF in existing source files. Do not commit, push, publish, bump versions or change persistent identifiers without user authorization. Keep personal paths, credentials, runtime captures, backups and generated binaries out of Git.
 

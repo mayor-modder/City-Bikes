@@ -65,7 +65,7 @@ Close Cities: Skylines II. Extract the City Bikes folder into:
 Keep the DLLs, UI module and Icons folder together. Keep only one installed copy.
 Back up your city before updating; enable City Bikes in the playset and restart.
 Tested with game version 1.6.4f1. See PLAYER_GUIDE.md and ARTWORK.md.
-Support: https://github.com/mayor-modder/Cities2-CityBikeshare/issues
+Support: https://github.com/mayor-modder/City-Bikes/issues
 '@ | Set-Content -LiteralPath (Join-Path $releaseStage 'INSTALL.txt') -Encoding utf8
 $releaseManifest = Get-ChildItem -LiteralPath $releaseStage -File -Recurse | ForEach-Object {
     [pscustomobject]@{ file = $_.FullName.Substring($releaseStage.Length + 1).Replace('\','/');

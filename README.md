@@ -1,4 +1,4 @@
-# City Bikeshare
+# City Bikes
 
 Cities: Skylines II bikeshare mod, including shared City Bikes and City Scoots, station inventory and distribution vehicles.
 
