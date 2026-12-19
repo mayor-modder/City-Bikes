@@ -2,9 +2,13 @@
 
 City Bikes adds a shared bicycle and scooter service to Cities: Skylines II. Place one of six stations, set a citywide rental fare and follow the fleet on the map. The game chooses riders' routes. Vans and trucks move vehicles between stations and collect them from racks.
 
-## Trying the 1.0.0 release candidate
+## Getting started
 
-This build targets Cities: Skylines II 1.7.0f1. Back up your city first and keep one enabled copy of City Bikes. Use the [player guide](docs/PLAYER_GUIDE.md) for station access, fares, distribution and recovery. The [changelog](CHANGELOG.md) lists the changes.
+City Bikes 1.0.0 is built for Cities: Skylines II 1.7.0f1. Back up your city before placing your first station so you have a save you can play without the mod.
+
+Choose your first station from the bicycle facilities menu. Place it near a busy footpath and a bike route, with access to a local street for delivery vans. Select the bicycle icon in the upper-left toolbar to set the fare and track rentals.
+
+The [player guide](docs/PLAYER_GUIDE.md) explains how fares work, how vans restock stations and what to do if a delivery stalls. See the [changelog](CHANGELOG.md) for what’s included in 1.0.0.
 
 ## Translations
 

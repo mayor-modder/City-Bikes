@@ -1,0 +1,12 @@
+name: City Bikes
+description: Report a problem, suggest a feature or ask a question.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public.** Remove names, email addresses and personal file paths from logs and screenshots before posting.
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      placeholder: If you're reporting a bug, include your game and mod versions, what you did and what happened.

@@ -2,7 +2,7 @@
 
 ## Getting started
 
-Back up your city before enabling City Bikes. Keep only one copy of the mod active. If you update a local installation, close the game and replace the previous City Bikes folder. Keep the original backup if you might want to play without the mod. Saved cities with custom stations depend on City Bikes.
+Saves with City Bikes stations depend on the mod. Back up your city before placing your first station so you can return to the original save later.
 
 Choose one of the six City Bikes storage buildings or hubs in the bicycle facilities menu. Place it near a walking route, connect it to the bicycle network and give it local-road access for collection vehicles.
 
@@ -30,15 +30,11 @@ If a loaded van disappears, a replacement must reach the last verified pickup po
 
 Failed trips wait progressively longer before trying again. After six failed attempts, the service pauses that recovery. Check the pickup road and station connections, then select **Options > City Bikes > Apply to this city** to try again.
 
-## Opening an older city
-
-Let the simulation run after loading. Cities with hundreds of thousands of old markers may need ten or more in-game minutes. City Bikes automatically removes unused loading points, recovery markers and route helpers in small batches. Active trips and cargo keep their markers. Save normally to keep the cleanup. If you save partway through, the remaining markers will be checked the next time you play.
-
 ## Rental fares
 
 Select the bicycle icon in the upper-left toolbar to open **City Bikes**. Set the citywide **Rental fare** and select **Apply fare**. The default is ₡2 per rental, and ₡0 makes rentals free. A rider’s household pays once when the rider first collects a bike or scooter. Rentals are free while Unlimited Money is active. Changing the fare applies to new offers. Citizens weigh the quoted fare against the cost of other ways to reach the same destination.
 
-The hourly charts show successful pickups and the fares collected. The tables summarize the last 24 in-game hours and seven in-game days, including the current hour to date. Existing cities start recording hourly activity when the update runs. Monthly operating figures from the save are available when you open the panel.
+The hourly charts show successful pickups and the fares collected. The tables summarize the last 24 in-game hours and seven in-game days, including the current hour to date. Rental history and monthly operating figures carry over when you reload your city.
 
 Stations have construction costs and native upkeep. The city also pays ₡2 per shared vehicle per simulation month. The **Operating budget** shows rental receipts, fleet upkeep, the estimated share of Roads upkeep and the net result. The break-even estimate uses the previous complete month’s costs and pickups. Construction is a separate investment.
 
@@ -56,4 +52,8 @@ To suggest a correction, sign in to [City Bikes on Crowdin](https://crowdin.com/
 
 ## Reporting an issue
 
-Include the game and mod versions, the station type and what you did just before the problem. **Record support diagnostics** is optional and off by default. It writes local files under `ModsSettings/BikesharePrototype` in the game's user data folder. Check diagnostic files for private city information before sharing them. Turn recording off after reproducing the issue.
+[Report a problem on GitHub](https://github.com/mayor-modder/City-Bikes/issues/new?template=city-bikes.yml). Include the game and mod versions, the station type and what you did just before the problem.
+
+**Issues are public.** Remove names, email addresses and personal file paths from logs and screenshots before posting.
+
+**Record support diagnostics** is optional and off by default. It writes local files under `ModsSettings/BikesharePrototype` in the game's user data folder. Turn recording off after reproducing the issue.

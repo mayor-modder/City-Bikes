@@ -12,7 +12,7 @@ Each station starts with a finite fleet. Place it near a connected local street 
 
 English and 11 AI-generated interface translations are included. The translations are awaiting human review. See the translation guide on GitHub to help improve them on Crowdin.
 
-Back up your city before enabling City Bikes. Saved cities that use its stations need the mod. Keep only one copy enabled.
+Saves with City Bikes stations depend on the mod. Back up your city before placing your first station so you can return to the original save later.
   </LongDescription>
   <Thumbnail Value="Properties/Thumbnail.png" />
   <Tag Value="PublicTransport" />

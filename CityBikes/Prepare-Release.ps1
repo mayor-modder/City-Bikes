@@ -86,7 +86,7 @@ City Bikes $($publish.ModVersion.Value) - local mod installation
 
 Close Cities: Skylines II and back up your city. Extract the City Bikes folder into
 %USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II\Mods
-Keep the DLLs, UI module and Icons folder together. Keep only one installed copy.
+Keep the DLLs, UI module and Icons folder together.
 Enable City Bikes in your playset and restart the game.
 Built for game version $($publish.GameVersion.Value). See PLAYER_GUIDE.md and ARTWORK.md.
 Support: https://github.com/mayor-modder/City-Bikes/issues
