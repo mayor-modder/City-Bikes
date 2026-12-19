@@ -4,7 +4,7 @@ City Bikes 1.0.0 includes the original English text and 11 unreviewed AI transla
 
 ## Suggest a correction
 
-1. Open the [public City Bikes project on Crowdin](https://crowdin.com/project/city-bikes), sign in and choose your language. You don’t need to open a GitHub issue or post your email address.
+1. Open the [public City Bikes project on Crowdin](https://crowdin.com/project/city-bikes), sign in and choose your language.
 2. If you see **Join**, select it to [request access to that language](https://support.crowdin.com/for-translators/). You can track your request under **Projects → Pending** while the project team reviews it.
 3. Open `CityBikes.json` and find the text you want to improve. Submit your wording, vote for an existing suggestion or leave a comment explaining the problem.
 
