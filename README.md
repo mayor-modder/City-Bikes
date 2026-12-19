@@ -6,7 +6,7 @@ City Bikes adds a shared bicycle and scooter service to Cities: Skylines II. Pla
 
 City Bikes 1.0.0 is built for Cities: Skylines II 1.7.0f1. Back up your city before placing your first station so you have a save you can play without the mod.
 
-Choose your first station from the bicycle facilities menu. Place it near a busy footpath and a bike route, with access to a local street for delivery vans. Select the bicycle icon in the upper-left toolbar to set the fare and track rentals.
+Choose your first station from the **Parking Facilities** menu. Place it near a busy footpath and a bike route, with access to a local street for delivery vans. Select the bicycle icon in the upper-left toolbar to set the fare and track rentals.
 
 The [player guide](docs/PLAYER_GUIDE.md) explains how fares work, how vans restock stations and what to do if a delivery stalls. See the [changelog](CHANGELOG.md) for what’s included in 1.0.0.
 

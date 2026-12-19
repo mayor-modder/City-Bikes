@@ -4,7 +4,7 @@
 
 Saves with City Bikes stations depend on the mod. Back up your city before placing your first station so you can return to the original save later.
 
-Choose one of the six City Bikes storage buildings or hubs in the bicycle facilities menu. Place it near a walking route, connect it to the bicycle network and give it local-road access for collection vehicles.
+Choose one of the six City Bikes storage buildings or hubs in the **Parking Facilities** menu. Place it near a walking route, connect it to the bicycle network and give it local-road access for collection vehicles.
 
 The three storage sheds have wall signs beside their doors. The three hubs have freestanding signs clear of their entrances. Station signs use your game's interface language. Changing the language updates the signs at existing stations within a few seconds. If a language has no sign, stations use English.
 
