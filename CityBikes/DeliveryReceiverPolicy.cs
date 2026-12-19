@@ -13,6 +13,7 @@ internal sealed class DeliveryReceiverCandidate
 internal sealed class DeliveryReceiverChoice
 {
     public string? Receiver;
+    public int Count;
     public bool Pending,Wider;
 }
 internal static class DeliveryReceiverPolicy
@@ -41,33 +42,38 @@ internal static class DeliveryReceiverPolicy
     public static DeliveryReceiverChoice Choose(IReadOnlyList<DeliveryReceiverCandidate> candidates,string original,int cargo,float travelled,float budget,float fallback,bool local,bool wider=false,bool waitForOriginal=true)
     {
         if(cargo<=0)return new DeliveryReceiverChoice();
-        // A planned shortage delivery owns its receiver until that receiver
-        // actually becomes unavailable, unreachable or outside this tier's budget.
-        foreach(var candidate in candidates)
+        // Keep a reserved destination within each tier. Prefer one complete
+        // stop where possible. Otherwise choose the largest feasible drop.
+        DeliveryReceiverCandidate? best = null;
+        int bestCount = 0;
+        float score = float.PositiveInfinity;
+        bool pending = false;
+        foreach (var candidate in candidates)
         {
-            if(candidate.Id!=original||!Eligible(candidate,cargo))continue;
-            if(Pending(candidate,local,wider))
+            int count = DistributionPolicy.DeliverySize(cargo, candidate.Slots);
+            if (count == 0 || candidate.DonorStock) continue;
+            if (Pending(candidate, local, wider))
             {
-                if(waitForOriginal)return new DeliveryReceiverChoice{Pending=true};
+                if (candidate.Id == original && waitForOriginal)
+                    return new DeliveryReceiverChoice { Pending = true };
+                pending = true;
                 continue;
             }
-            if(Feasible(candidate,travelled,budget,fallback,local,wider))
-                return new DeliveryReceiverChoice{Receiver=candidate.Id,Wider=wider};
+            if (!Feasible(candidate, travelled, budget, fallback, local, wider)) continue;
+            var cost = candidate.There + candidate.Fill * 200;
+            bool better;
+            if (best == null) better = true;
+            else if ((count == cargo) != (bestCount == cargo)) better = count == cargo;
+            else if ((candidate.Id == original) != (best.Id == original)) better = candidate.Id == original;
+            else better = count > bestCount || count == bestCount && cost < score;
+            if (!better) continue;
+            best = candidate;
+            bestCount = count;
+            score = cost;
         }
-        DeliveryReceiverCandidate? best=null;var score=float.PositiveInfinity;var pending=false;
-        foreach(var candidate in candidates)
-        {
-            if(!Eligible(candidate,cargo))continue;
-            if(Pending(candidate,local,wider)){pending=true;continue;}
-            if(!Feasible(candidate,travelled,budget,fallback,local,wider))continue;
-            var value=candidate.There+candidate.Fill*200;
-            if(value<score){best=candidate;score=value;}
-        }
-        if(best!=null)return new DeliveryReceiverChoice{Receiver=best.Id,Wider=wider};
-        return new DeliveryReceiverChoice{Pending=pending};
+        return best == null ? new DeliveryReceiverChoice { Pending = pending } :
+            new DeliveryReceiverChoice { Receiver = best.Id, Wider = wider, Count = bestCount };
     }
-    private static bool Eligible(DeliveryReceiverCandidate candidate,int cargo)=>
-        !candidate.DonorStock&&DistributionPolicy.CanReceiveLoad(cargo,candidate.Slots);
     private static bool Pending(DeliveryReceiverCandidate candidate,bool local,bool wider)=>
         float.IsNaN(candidate.There)||!float.IsInfinity(candidate.There)&&local&&!wider&&float.IsNaN(candidate.Back);
     private static bool Feasible(DeliveryReceiverCandidate candidate,float travelled,float budget,float fallback,bool local,bool wider)=>

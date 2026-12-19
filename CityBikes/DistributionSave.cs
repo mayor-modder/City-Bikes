@@ -2,14 +2,61 @@ using System;
 using System.Collections.Generic;
 using Colossal.Serialization.Entities;
 using Unity.Mathematics;
-using UnityEngine;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 namespace Bikeshareprototype;
 
 public partial class BikeshareProbeSystem
 {
+    // Keep the binary layout readable by earlier releases. The existing
+    // settings JSON accepts optional fields. Never copy this per-tour data
+    // into the user's external control file or use that file to start a clock.
+    private string SavedDistributionJson()
+    {
+        // Unity's JSON writer omitted the derived record's array in a native
+        // save. Build one flat settings object with explicit optional rows.
+        var serializer = JsonSerializer.Create();
+        var settings = JObject.FromObject(_distribution, serializer);
+        var active = new JArray();
+        foreach (var tour in _tours.Values)
+        {
+            var progress = tour.Progress;
+            if (!progress.blocked && progress.failures == 0) continue;
+            active.Add(new JObject
+            {
+                ["id"] = tour.Id,
+                ["progress"] = new JObject
+                {
+                    ["blocked"] = progress.blocked,
+                    ["since"] = progress.since,
+                    ["failures"] = progress.failures
+                }
+            });
+        }
+        if (active.Count > 0) settings["recovery"] = active;
+        // A waiting credit has already left the rented/offer bucket. Retain its
+        // original category by loan ID so a reload cannot relabel it as "other".
+        var held = new JObject();
+        var checks = new JObject();
+        foreach (var item in _providerLeases)
+        {
+            var lease = item.Value;
+            if (lease.ServiceState == 6 && KnownRecoveryKind(lease.RecoveryKind))
+                held[item.Key] = lease.RecoveryKind;
+            if (lease.ParkingCheck != InterruptedParking.None && IsActiveRide(lease))
+                checks[item.Key] = lease.ParkingCheck.ToString();
+        }
+        if (checks.HasValues) settings["parkingChecks"] = checks;
+        if (held.HasValues) settings["heldRecoveryKinds"] = held;
+        return settings.ToString(Formatting.None);
+    }
+
+    private static bool KnownRecoveryKind(string? kind) =>
+        kind is "activeRental" or "withdrawnOffer" or "uncollectedOffer" or "unfinishedLoading";
+
     private void SerializeDistribution<TWriter>(TWriter w) where TWriter:IWriter
     {
-        w.Write(JsonUtility.ToJson(_distribution)); w.Write(_reliefStations.Count);
+        w.Write(SavedDistributionJson()); w.Write(_reliefStations.Count);
         foreach (var id in _reliefStations) w.Write(id);
         w.Write(_tours.Count);
         foreach(var t in _tours.Values)
@@ -27,7 +74,13 @@ public partial class BikeshareProbeSystem
     }
     private void DeserializeDistribution<TReader>(TReader r, int schema) where TReader:IReader
     {
-        _tours.Clear();_collectionWaits.Reset();r.Read(out string settings);_distribution=new DistributionSettings();JsonUtility.FromJsonOverwrite(settings,_distribution);
+        _tours.Clear();
+        _collectionWaits.Reset();
+        r.Read(out string settings);
+        var saved = JObject.Parse(settings);
+        var serializer = JsonSerializer.Create();
+        _distribution = saved.ToObject<DistributionSettings>(serializer)
+            ?? throw new InvalidOperationException("Missing saved distribution settings");
         if(schema<7)_distribution.SetLocalDefaults();
         if(!_distribution.Valid())throw new InvalidOperationException("Invalid saved service settings");
         _reliefStations.Clear();
@@ -42,7 +95,9 @@ public partial class BikeshareProbeSystem
             var t=new DistributionTour();r.Read(out t.Id);r.Read(out t.SourceEpoch);r.Read(out t.DestinationEpoch);r.Read(out t.Reason);r.Read(out t.State);r.Read(out t.Index);r.Read(out t.Retries);r.Read(out t.RetryAt);r.Read(out t.Recovery);
             if(schema>=4){r.Read(out t.RecoveryPosition);r.Read(out t.RecoveryPositionKnown);}
             if(schema>=6){r.Read(out t.Capacity);r.Read(out t.Heavy);}else t.Capacity=_distribution.vanCapacity;
-            if(t.Capacity<1||t.Capacity>200||t.Heavy&&t.Capacity!=200&&t.Capacity!=90)throw new InvalidOperationException("Invalid saved collector capacity");
+            if (t.Capacity < 1 || t.Capacity > 200 ||
+                t.Heavy && t.Capacity != 90 && t.Capacity != DistributionPolicy.TruckCapacity && t.Capacity != 200)
+                throw new InvalidOperationException("Invalid saved collector capacity");
             t.ExtraBatches=2; // Existing saved tours deliver their manifest without expanding it.
             r.Read(out int assets);CheckCount(assets);for(var i=0;i<assets;i++){r.Read(out string id);t.Assets.Add(id);}
             if(schema>=7)
@@ -67,6 +122,42 @@ public partial class BikeshareProbeSystem
                 _collectionWaits.Restore(id,minutes,ids);
             }
         }
+        if (schema >= 9 && saved.TryGetValue("recovery", out var recovery))
+        {
+            if (!(recovery is JArray rows) || rows.Count > _tours.Count)
+                throw new InvalidOperationException("Invalid saved recovery count");
+            var seen = new HashSet<string>();
+            foreach (var row in rows)
+            {
+                var id = (string?)row["id"];
+                var data = row["progress"];
+                if (string.IsNullOrEmpty(id) || !seen.Add(id!) || !_tours.TryGetValue(id!, out var tour) ||
+                    data?["blocked"]?.Type != JTokenType.Boolean || data["since"]?.Type != JTokenType.Integer ||
+                    data["failures"]?.Type != JTokenType.Integer)
+                    throw new InvalidOperationException("Invalid saved recovery record");
+                int failures = (int)data["failures"]!;
+                if (failures < 0 || failures > RecoveryProgress.FailureLimit)
+                    throw new InvalidOperationException("Invalid saved recovery failure count");
+                tour.Progress = new RecoveryProgress
+                {
+                    blocked = (bool)data["blocked"]!, since = (uint)data["since"]!, failures = failures
+                };
+            }
+        }
+        // Diagnostic metadata must never create a loan, change a balance or
+        // prevent a city with absent or unrecognized categories from loading.
+        if (schema >= 9 && saved["heldRecoveryKinds"] is JObject held)
+            foreach (var item in held.Properties())
+                if (item.Value.Type == JTokenType.String && KnownRecoveryKind((string?)item.Value) &&
+                    _providerLeases.TryGetValue(item.Name, out var lease) && lease.ServiceState == 6)
+                    lease.RecoveryKind = (string)item.Value!;
+        // A save can split native rack correction from the next service tick.
+        // Resume observation only. Ownership, capacity and actual parking still
+        // have to be verified in the restored world before any handoff.
+        if (schema >= 9 && saved["parkingChecks"] is JObject checks)
+            foreach (var item in checks.Properties())
+                if (item.Value.Type == JTokenType.String && _providerLeases.TryGetValue(item.Name, out var pending))
+                    pending.ParkingCheck = InterruptedRentalPolicy.RestoreCheck((string?)item.Value, IsActiveRide(pending));
         _distributionRestored=true;
     }
 }

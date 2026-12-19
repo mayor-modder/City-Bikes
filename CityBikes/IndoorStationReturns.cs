@@ -38,7 +38,7 @@ public partial class BikeshareProbeSystem
             }
             if(IndoorReturnSlots(destination,IndoorReturnPolicy.Reservation(lease.Id))<=0||
                 !_fleets.CompleteIndoorReturn(lease.Station.Fleet,lease.Id,destination.Fleet,false,true))return true;
-            RemoveCustodian(lease);_providerLeases.Remove(lease.Id);
+            RemoveCustodian(lease);RemoveProviderLease(lease);
             WriteProviderReceipt(lease, "auto_return", destination);
             WriteProviderLedger(lease.Station, frame, "provider_ledger_checkpoint");
             if (destination != lease.Station)

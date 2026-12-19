@@ -1,7 +1,7 @@
 function Get-CityBikesRuntimeFiles {
     param([switch]$WindowsOnly)
 
-    'BikesharePrototype.dll', 'BikesharePrototype_win_x86_64.dll', 'bikeshareprototype.mjs'
+    'BikesharePrototype.dll', 'BikesharePrototype_win_x86_64.dll', 'bikeshareprototype.mjs', 'material-icons.LICENSE.txt'
     if (-not $WindowsOnly) {
         'BikesharePrototype_linux_x86_64.so', 'BikesharePrototype_mac_x86_64.bundle'
     }

@@ -17,6 +17,7 @@ internal static class Program
         StationGarageRoutingTests.Run(Check);
         IndoorReturnTests.Run(Check);
         StationSignPlacementTests.Run(Check);
+        StationSignLanguageTests.Run(Check);
         CollectorPresentationTests.Run(Check);
         PaintBufferTests.Run(Check);
         DiagnosticsModeTests.Run(Check);
@@ -25,6 +26,7 @@ internal static class Program
         PathOnlyReturnTests.Run(Check);
         CustodianCleanupTests.Run(Check);
         DeliveryReceiverPolicyTests.Run(Check);
+        CargoRecoveryTests.Run(Check);
         StationCatalogTests.Run(Check);
         BikeshareProbeSystem.TestPickupContinuation(Check);
         LocalCollectionTests.Run(Check);
@@ -39,7 +41,11 @@ internal static class Program
         DistributionLedgerTests.Run(Check);
         DistributionSequenceTests.Run(Check);
         CollectionHoldTests.Run(Check);
+        BikeshareEconomyTests.Run(Check);
+        BikeshareRentalHistoryTests.Run(Check);
         CustodyProbePolicyTests.Run(Check);
+        InterruptedRentalTests.Run(Check);
+        ReturnScanScheduleTests.Run(Check);
         var buildingPool = new ProviderInventory(452);
         Check(buildingPool.Available == 452, "Uses the building capacity, including capacities above 100");
         for (var i = 0; i < 452; i++)
@@ -128,7 +134,7 @@ internal static class Program
         Check(!missingBook.Release(missingFleet,missingLoan)&&missingFleet.Inventory.FleetSize==8, "Duplicate missing callback cannot mint credit");
         Check(missingBook.TryReserve(missingFleet,"borrower",out _), "Reconciliation frees original borrower claim");
         Check(DistributionPolicy.CollectorCapacity(99,true,8)==8,"Small station retains eight-bike van");
-        Check(DistributionPolicy.CollectorCapacity(100,true,8)==90,"100-bike station permits a 90-bike articulated collector");
+        Check(DistributionPolicy.CollectorCapacity(100,true,8)==120,"100-bike station permits a 120-bike articulated collector");
         Check(DistributionPolicy.CollectorCapacity(452,false,8)==8,"Missing native truck falls back to actual van capacity");
         var overflowBook=new ProviderFleetBook();var origin=overflowBook.Open("origin",1);var other=overflowBook.Open("other",1);
         Check(overflowBook.TryReserve(origin,"overflow-rider",out var lost),"Reserve finite missing-bike overflow fixture");

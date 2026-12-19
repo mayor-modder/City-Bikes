@@ -25,7 +25,7 @@ public partial class BikeshareProbeSystem
             OwnerPaired=Live(lease.Citizen)&&car.m_Keeper==lease.Citizen&&EntityManager.HasComponent<BicycleOwner>(lease.Citizen)&&
                 EntityManager.GetComponentData<BicycleOwner>(lease.Citizen).m_Bicycle==lease.Bike,
             PassengerCountKnown=EntityManager.HasBuffer<Passenger>(lease.Bike),
-            PassengerCount=EntityManager.HasBuffer<Passenger>(lease.Bike)?EntityManager.GetBuffer<Passenger>(lease.Bike).Length:-1
+            PassengerCount=EntityManager.HasBuffer<Passenger>(lease.Bike)?EntityManager.GetBuffer<Passenger>(lease.Bike, true).Length:-1
         };
         if(!CustodyProbePolicy.CanProtectRack(evidence))return;
         // ResidentAI uses this bit to suppress home-arrival deletion of a distant parked bicycle.

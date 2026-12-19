@@ -27,7 +27,7 @@ public partial class BikeshareProbeSystem
 {
     private static readonly FieldInfo? RentalQueues=typeof(PathfindSetupSystem).GetField("m_ActiveQueues",BindingFlags.Instance|BindingFlags.NonPublic);
     private static readonly FieldInfo? RentalWriters=typeof(PathfindSetupSystem).GetField("m_QueueDependencies",BindingFlags.Instance|BindingFlags.NonPublic);
-    private readonly System.Collections.Generic.Dictionary<Entity,ProviderLease> _rentalPathOwners=new System.Collections.Generic.Dictionary<Entity,ProviderLease>();
+    private readonly System.Collections.Generic.Dictionary<Entity, ProviderLease> _rentalByCitizen = new();
     private bool _rackQueueFailure;
     private void PrepareRackHomeRoute(ProviderLease lease)
     {
@@ -57,6 +57,12 @@ public partial class BikeshareProbeSystem
     }
     internal void ConstrainRentalHomeQueries()
     {
+        RewriteRentalPathRequests();
+        TickFareRouteComparisons();
+    }
+
+    private void RewriteRentalPathRequests()
+    {
         if(_providerLeases.Count==0||_rackQueueFailure)return;
         if(RentalQueues==null||RentalWriters==null)
         {
@@ -73,19 +79,6 @@ public partial class BikeshareProbeSystem
         if(!relevant)return;
         // These are the same producer jobs the native consumer completes before draining.
         ((JobHandle)RentalWriters.GetValue(_pathfind)).Complete();
-        EntityManager.CompleteAllTrackedJobs();
-        _rentalPathOwners.Clear();
-        foreach(var lease in _providerLeases.Values)
-        {
-            if(lease.ServiceState!=0||lease.Returning||!Live(lease.Citizen)||!Live(lease.Bike)||
-                !EntityManager.HasComponent<PersonalCar>(lease.Bike)||!EntityManager.HasComponent<BicycleOwner>(lease.Citizen)||
-                EntityManager.GetComponentData<PersonalCar>(lease.Bike).m_Keeper!=lease.Citizen||
-                EntityManager.GetComponentData<BicycleOwner>(lease.Citizen).m_Bicycle!=lease.Bike)continue;
-            var home=Home(lease.Citizen);if(Live(home))lease.Home=home;
-            var actor=LeaseActor(lease);if(Live(actor))_rentalPathOwners[actor]=lease;
-            _rentalPathOwners[lease.Bike]=lease;
-        }
-        if(_rentalPathOwners.Count==0)return;
         foreach(var entry in active)
         {
             var type=entry.GetType();var producer=type.GetField("m_System").GetValue(entry);
@@ -98,23 +91,65 @@ public partial class BikeshareProbeSystem
             for(var i=0;i<requests.Length;i++)
             {
                 var request=requests[i];
-                if(!_rentalPathOwners.TryGetValue(request.m_Owner,out var lease))continue;
-                if(!Live(lease.Home)||
-                    Property(request.m_Destination.m_Entity)!=lease.Home||
-                    (request.m_Parameters.m_Methods&PathMethod.BicycleParking)==0||
-                    (request.m_Destination.m_Methods&PathMethod.Bicycle)==0||
-                    (request.m_Destination.m_Methods&PathMethod.Pedestrian)==0)continue;
-                request.m_Destination.m_Methods&=~PathMethod.Bicycle;
-                request.m_Destination.m_RoadTypes&=~RoadTypes.Bicycle;
-                requests[i]=request;changed=true;
-                // This homeward route already requires rack parking. Preserve its native
-                // walking-to-bicycle handoff instead of invalidating it again at boarding.
-                lease.RackHomePrepared=true;
-                ServiceEvent("rack_return_path_required",null,lease,"Native home query retains original methods, costs and target; final arrival requires walking after bicycle parking.");
+                if (producer is ResidentAISystem && _fareRoutes.Count != 0)
+                    SupersedeFareRoute(request.m_Owner);
+                if ((request.m_Parameters.m_Methods & PathMethod.BicycleParking) == 0 ||
+                    !TryResolveRentalPathOwner(request.m_Owner, out var lease)) continue;
+                var rewritten = false;
+                if ((request.m_Destination.m_Methods & PathMethod.Bicycle) != 0 &&
+                    (request.m_Destination.m_Methods & PathMethod.Pedestrian) != 0)
+                {
+                    RefreshRentalHome(lease);
+                    if (Live(lease.Home) && Property(request.m_Destination.m_Entity) == lease.Home)
+                    {
+                        request.m_Destination.m_Methods &= ~PathMethod.Bicycle;
+                        request.m_Destination.m_RoadTypes &= ~RoadTypes.Bicycle;
+                        rewritten = true;
+                        // Preserve the native walking-to-bicycle handoff when the renter boards.
+                        lease.RackHomePrepared = true;
+                        ServiceEvent("rack_return_path_required", null, lease,
+                            "Native home query retains original methods, costs and target; final arrival requires walking after bicycle parking.");
+                    }
+                }
+                if (producer is ResidentAISystem && lease.FareQuote > 0 && !lease.Rented &&
+                    !lease.FareRouteApproved && CaptureFareRoute(ref request, lease))
+                    rewritten = true;
+                if (!rewritten) continue;
+                requests[i] = request;
+                changed = true;
             }
             if(!changed)continue;
             // No producer can write now. Preserve request order and all other fields byte-for-byte.
             queue.Clear();foreach(var request in requests)queue.Enqueue(request);
         }
+    }
+
+    private void RefreshRentalHome(ProviderLease lease)
+    {
+        var home = Home(lease.Citizen);
+        if (Live(home)) lease.Home = home;
+    }
+
+    private bool TryResolveRentalPathOwner(Entity owner, out ProviderLease lease)
+    {
+        lease = null!;
+        if (!Live(owner)) return false;
+        Entity citizen;
+        if (EntityManager.HasComponent<Game.Creatures.Resident>(owner))
+            citizen = EntityManager.GetComponentData<Game.Creatures.Resident>(owner).m_Citizen;
+        else if (EntityManager.HasComponent<PersonalCar>(owner))
+            citizen = EntityManager.GetComponentData<PersonalCar>(owner).m_Keeper;
+        else
+            return false;
+
+        if (!_rentalByCitizen.TryGetValue(citizen, out var rental) ||
+            rental.ServiceState != 0 || rental.Returning || !Live(citizen) || !Live(rental.Bike) ||
+            !EntityManager.HasComponent<PersonalCar>(rental.Bike) ||
+            !EntityManager.HasComponent<BicycleOwner>(citizen) ||
+            EntityManager.GetComponentData<PersonalCar>(rental.Bike).m_Keeper != citizen ||
+            EntityManager.GetComponentData<BicycleOwner>(citizen).m_Bicycle != rental.Bike ||
+            owner != rental.Bike && owner != LeaseActor(rental)) return false;
+        lease = rental;
+        return true;
     }
 }

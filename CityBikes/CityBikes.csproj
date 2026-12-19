@@ -4,15 +4,15 @@
     <TargetFramework>net472</TargetFramework>
     <Nullable>enable</Nullable>
     <Configurations>Debug;Release</Configurations>
-    <Version>0.1.0</Version>
+    <Version>1.0.0</Version>
     <AssemblyName>BikesharePrototype</AssemblyName>
     <RootNamespace>Bikeshareprototype</RootNamespace>
     <AssemblyTitle>City Bikes</AssemblyTitle>
     <Product>City Bikes</Product>
     <PublishConfigurationPath>Properties\PublishConfiguration.xml</PublishConfigurationPath>
     <DisplayName>City Bikes</DisplayName>
-    <ShortDescription>Shared bicycles and scooters, enclosed stations, and real collection and delivery vehicles.</ShortDescription>
-    <GameVersion>1.6.4f1</GameVersion>
+    <ShortDescription>Run a citywide bike and scooter share. Place stations, set fares and send vans and trucks to refill empty docks.</ShortDescription>
+    <GameVersion>1.7.0f1</GameVersion>
   </PropertyGroup>
 
   <Import Project="$([System.Environment]::GetEnvironmentVariable('CSII_TOOLPATH', 'EnvironmentVariableTarget.User'))\Mod.props" />
@@ -38,6 +38,7 @@
     <Reference Include="Game">
       <Private>false</Private>
     </Reference>
+    <Reference Include="Colossal.Collections"><Private>false</Private></Reference>
     <Reference Include="Colossal.Core">
       <Private>false</Private>
     </Reference>
@@ -81,19 +82,41 @@
   </ItemGroup>
 
   <ItemGroup><CityBikesMenuIcon Include="Assets\Icons\*.svg" /></ItemGroup>
+  <!-- The stock toolchain requests Burst debug output even for public builds. -->
+  <Target Name="CityBikesReleasePostProcessor" AfterTargets="ModPostProcessorConfig"
+          Condition="'$(Configuration)' == 'Release' and '$(CityBikesBuildFlavor)' == 'Public'">
+    <PropertyGroup>
+      <ModPostProcessorArgs>$(ModPostProcessorArgs.Replace(' -d -v',' -v'))</ModPostProcessorArgs>
+    </PropertyGroup>
+  </Target>
   <Target Name="InvalidateCityBikesBuildMarker" BeforeTargets="DeployWIP" Condition="'$(NeedBuild)' == 'true'">
     <Delete Files="$(LocalModsPath)\BikesharePrototype\build-flavor.txt" />
   </Target>
   <Target Name="CopyCityBikesUI" AfterTargets="Build" Condition="'$(NeedBuild)' == 'true'">
     <Copy SourceFiles="@(CityBikesMenuIcon)" DestinationFolder="$(LocalModsPath)\BikesharePrototype\Icons" />
     <Copy SourceFiles="$(MSBuildProjectDirectory)\UI\CityBikes.mjs" DestinationFiles="$(LocalModsPath)\BikesharePrototype\bikeshareprototype.mjs" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)\UI\material-icons.LICENSE.txt" DestinationFolder="$(LocalModsPath)\BikesharePrototype" />
     <WriteLinesToFile File="$(LocalModsPath)\BikesharePrototype\build-flavor.txt" Lines="$(Configuration)-$(CityBikesBuildFlavor)" Overwrite="true" />
   </Target>
 
   <ItemGroup>
+    <EmbeddedResource Include="Locales/de-DE/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.de-DE.json" />
+    <EmbeddedResource Include="Locales/es-ES/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.es-ES.json" />
+    <EmbeddedResource Include="Locales/fr-FR/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.fr-FR.json" />
+    <EmbeddedResource Include="Locales/it-IT/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.it-IT.json" />
+    <EmbeddedResource Include="Locales/ja-JP/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.ja-JP.json" />
+    <EmbeddedResource Include="Locales/ko-KR/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.ko-KR.json" />
+    <EmbeddedResource Include="Locales/pl-PL/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.pl-PL.json" />
+    <EmbeddedResource Include="Locales/pt-BR/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.pt-BR.json" />
+    <EmbeddedResource Include="Locales/ru-RU/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.ru-RU.json" />
+    <EmbeddedResource Include="Locales/zh-HANS/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.zh-HANS.json" />
+    <EmbeddedResource Include="Locales/zh-HANT/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.zh-HANT.json" />
     <EmbeddedResource Include="Assets\Branding\citybikes.png" LogicalName="Bikeshareprototype.CityBikesLogo.png" />
     <EmbeddedResource Include="Assets\Branding\sign.png" LogicalName="Bikeshareprototype.CityBikesSign.png" />
+    <EmbeddedResource Include="Assets\Branding\Type\*.png" WithCulture="false" LogicalName="Bikeshareprototype.StationText.%(Filename).png" />
     <Compile Remove="artifacts\**\*.cs" />
+    <Compile Remove="DistributionFaultProbe.cs;FullReceiverFaultProbe.cs;ReusedOfferFaultProbe.cs"
+             Condition="'$(CityBikesBuildFlavor)' == 'Public'" />
     <!-- Retain the unvalidated circulation experiment as research, outside this build. -->
     <Compile Remove="ReturnedBikePool.cs;ProviderNativeQueryTraceSystem.cs;TruckContainerMaterials.cs" />
     <None Include="$(ModPropsFile)" Link="Properties\Mod.props" />

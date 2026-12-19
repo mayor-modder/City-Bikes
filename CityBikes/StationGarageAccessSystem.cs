@@ -101,7 +101,9 @@ public sealed partial class StationGarageAccessSystem : GameSystemBase
         }
         foreach (var handle in _finished)
         {
-            handle.Complete();
+            // Unity can clear a JobHandle when it is completed. Keep the registry key intact.
+            var completion = handle;
+            completion.Complete();
             var results = _work[handle];
             _work.Remove(handle);
             try { foreach (var result in results) service.RecordGarageProjection(result); }

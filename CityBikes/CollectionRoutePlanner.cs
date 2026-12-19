@@ -60,8 +60,12 @@ internal static class CollectionRoutePlanner
     public static CollectionPlan Plan(IReadOnlyList<CollectionStop> stops,CollectionStop start,CollectionStop receiver,
         int limit,int maxStops,bool night,Func<int,int,float> drive,float budget=-1,bool alreadyLoaded=false,int minimumBatch=1,
         int fullLoad=0,float locality=float.PositiveInfinity,int? fixedAnchor=null,int? depot=null,CollectionSeedSearch? seedWindow=null,uint frame=0,
-        bool dispatchTruck=false)
+        bool dispatchTruck=false, bool preferVerifiedPartial=false, Func<int,bool>? pickupAvailable=null)
     {
+        // A different collector can reserve the lane between polls. Exclude its
+        // stops before revalidating the saved route or requesting more road costs.
+        if (pickupAvailable != null)
+            stops = stops.Where(stop => pickupAvailable(stop.Id)).ToArray();
         if(fullLoad<=0)fullLoad=limit;
         if (dispatchTruck)
         {
@@ -87,6 +91,13 @@ internal static class CollectionRoutePlanner
             Consider(PlanGreedy(stops,start,receiver,limit,maxStops,night,drive,budget-returnLeg,alreadyLoaded,seed.Id,locality,fixedAnchor));
         if (seedWindow != null && (fallback?.Pending != true || Better(best, previous!, fullLoad)))
             seedWindow.BestPlan = best.Bikes > 0 ? best : null;
+        // Every chosen leg already has a verified cost. Pending alternatives must
+        // not delay a useful route to a station that has run out of vehicles.
+        if (preferVerifiedPartial && best.Bikes > 0)
+        {
+            best.Pending = false;
+            return best;
+        }
         // A known full load need not wait for unrelated route estimates. Partial
         // plans wait for this bounded seed set so an unknown full load is not missed.
         if(pending&&best.Bikes<fullLoad && (seedWindow==null||!seedWindow.Pages.WaitExpired(frame)))

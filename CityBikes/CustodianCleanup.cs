@@ -80,6 +80,7 @@ public partial class BikeshareProbeSystem
         {
             _protectedKeepers.Add(trip.Target);
             _protectedKeepers.Add(trip.LoadingPoint);
+            _protectedKeepers.Add(trip.LoadingAnchor?.Target ?? Entity.Null);
             _protectedKeepers.Add(trip.Source);
         }
     }
@@ -88,7 +89,10 @@ public partial class BikeshareProbeSystem
     {
         if (!Live(keeper) || !EntityManager.HasComponent<CityBikesCustodian>(keeper) ||
             !EntityManager.HasComponent<BicycleOwner>(keeper)) return false;
-        var exactMarker = EntityManager.GetComponentCount(keeper) == 2 &&
+        // EntityManager inserts Simulate into new archetypes in the installed ECS.
+        var componentCount = EntityManager.GetComponentCount(keeper);
+        var exactMarker = (componentCount == 2 ||
+            componentCount == 3 && EntityManager.HasComponent<Simulate>(keeper)) &&
             !EntityManager.IsComponentEnabled<BicycleOwner>(keeper);
         var markedBike = EntityManager.GetComponentData<CityBikesCustodian>(keeper).Bike;
         var ownedBike = EntityManager.GetComponentData<BicycleOwner>(keeper).m_Bicycle;
@@ -142,15 +146,14 @@ public partial class BikeshareProbeSystem
                 };
                 job.ScheduleParallel(_keeperVehicles, Dependency).Complete();
             }
-            int reclaimed = 0;
+            using var reclaimed = new NativeList<Entity>(candidates.Count(), Allocator.Temp);
             foreach (var keeper in candidates)
             {
-                if (!DisposableCustodian(keeper, referenced.Contains(keeper))) continue;
-                EntityManager.DestroyEntity(keeper);
-                reclaimed++;
+                if (DisposableCustodian(keeper, referenced.Contains(keeper))) reclaimed.Add(keeper);
             }
-            _keepersReclaimed += reclaimed;
-            _keepersDeferred += _cleanupBatch.Count - reclaimed;
+            if (reclaimed.Length > 0) EntityManager.DestroyEntity(reclaimed.AsArray());
+            _keepersReclaimed += reclaimed.Length;
+            _keepersDeferred += _cleanupBatch.Count - reclaimed.Length;
         }
         catch (Exception error)
         {

@@ -9,18 +9,32 @@ internal sealed class ProviderInventory
     private sealed class Entry
     {
         public string Customer = "";
+        // An in-place offer stays at its return rack. Saved leases already carry its origin.
+        public bool OfferedInPlace;
         public int State; // 0 offered, 1 rented, 2 cleanup pending, 3 idle parked, 4 held for collection
     }
     private readonly Dictionary<string, Entry> _entries = new Dictionary<string, Entry>();
     private readonly Dictionary<string, int> _inbound = new Dictionary<string, int>();
     private readonly HashSet<string> _customers = new HashSet<string>();
     private int _deliveredBalance;
+    private readonly int[] _stateCounts = new int[6];
+    private uint _stateCountsRevision;
+    private int _dockOffers;
     public uint LedgerRevision { get; private set; }
     public int Capacity { get; private set; }
     public int Stored => FleetSize - _entries.Count;
     public int Idle => Count(3);
     public int Available => Stored + Idle;
     public int Offered => Count(0);
+    public int DockOffers { get { RefreshStateCounts(); return _dockOffers; } }
+    public bool HoldsOfferDock(string token) =>
+        _entries.TryGetValue(token, out var entry) && entry.State == 0 && !entry.OfferedInPlace;
+    public void RestoreInPlaceOffer(string token)
+    {
+        if (!HoldsOfferDock(token)) return;
+        _entries[token].OfferedInPlace = true;
+        LedgerRevision++;
+    }
     public int Rented => Count(1);
     public int Returning => Count(2) + Held + Cargo;
     public int CleanupPending => Count(2);
@@ -29,8 +43,8 @@ internal sealed class ProviderInventory
     public int FleetSize => Capacity + _deliveredBalance;
     public int Inbound { get { var n = 0; foreach (var v in _inbound.Values) n += v; return n; } }
     public int FreeDeliverySlots => DeliverySlotsFor("");
-    public int DeliverySlotsFor(string operation) => Math.Max(0, Capacity - Stored - Offered - (Inbound - InboundFor(operation)));
-    public bool HasDockForDelivery => Stored + Offered < Capacity;
+    public int DeliverySlotsFor(string operation) => Math.Max(0, Capacity - Stored - DockOffers - (Inbound - InboundFor(operation)));
+    public bool HasDockForDelivery => Stored + DockOffers < Capacity;
     public bool CanAcceptDelivery => FreeDeliverySlots > 0;
     public bool TryReserveInbound(string operation, int count)
     {
@@ -150,11 +164,22 @@ internal sealed class ProviderInventory
         // Tours re-reserve against the new physical limit. The cargo itself is untouched.
         _inbound.Clear();
     }
+    private void RefreshStateCounts()
+    {
+        if (_stateCountsRevision == LedgerRevision) return;
+        Array.Clear(_stateCounts, 0, _stateCounts.Length);
+        _dockOffers = 0;
+        foreach (var entry in _entries.Values)
+        {
+            _stateCounts[entry.State]++;
+            if (entry.State == 0 && !entry.OfferedInPlace) _dockOffers++;
+        }
+        _stateCountsRevision = LedgerRevision;
+    }
     private int Count(int state)
     {
-        var count = 0;
-        foreach (var entry in _entries.Values) if (entry.State == state) count++;
-        return count;
+        RefreshStateCounts();
+        return _stateCounts[state];
     }
     public bool TryReserve(string customer, out string token)
     {
@@ -184,6 +209,7 @@ internal sealed class ProviderInventory
         token = Guid.NewGuid().ToString("N");
         entry.Customer = customer;
         entry.State = 0;
+        entry.OfferedInPlace = true;
         _entries.Add(token, entry);
         _customers.Add(customer);
         LedgerRevision++;

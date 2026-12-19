@@ -5,6 +5,7 @@ using Game.Common;
 using Game.Serialization;
 using Game.Citizens;
 using Game.Prefabs;
+using Game.Pathfind;
 using Game.Vehicles;
 using PersonalCar = Game.Vehicles.PersonalCar;
 using Unity.Collections;
@@ -26,6 +27,7 @@ public partial class BikeshareProbeSystem : IDefaultSerializable, ISerializable,
         _saveMetadataRead = false; _legacyScanPending = true;
         _loadedForCleanup = true;
         _distribution = new DistributionSettings(); _distributionRestored = true;
+        ResetEconomy();
         _journal.Configuration.armed = false; _journal.Configuration.providerEnabled = true;
         _journal.Configuration.routingMode = "offerOnly"; _journal.Configuration.controlledShopVisit = false;
         _savedLending = true;
@@ -66,10 +68,26 @@ public partial class BikeshareProbeSystem : IDefaultSerializable, ISerializable,
         Dependency.Complete(); EntityManager.CompleteAllTrackedJobs();
         foreach (var lease in _providerLeases.Values)
         {
+            // Only after entity remapping is complete can a saved absence be trusted.
+            if (lease.ServiceState != 6 && lease.Operation.Length == 0 &&
+                DistributionPolicy.CanRestoreMissingCredit(EntityManager.Exists(lease.Bike), lease.StationStock,
+                    lease.ServiceState, lease.Station.Inventory.State(lease.Id)))
+                _returnSchedule.ScheduleRestoredLoss(lease.Id);
+            else ScheduleReturnCheck(lease);
             if (lease.NativeRecoveryPickup || !Live(lease.Bike) || !EntityManager.HasComponent<PersonalCar>(lease.Bike)) continue;
-            var keeper = lease.ServiceState > 0 ? lease.Custodian : lease.Citizen;
+            var departing = lease.ServiceState == 0 && lease.Rented && !Live(lease.Citizen) &&
+                !Live(lease.Actor) && DepartureMarker(lease);
+            var keeper = lease.ServiceState > 0 || departing ? lease.Custodian : lease.Citizen;
             if (!Live(keeper)) continue;
             var car = EntityManager.GetComponentData<PersonalCar>(lease.Bike);
+            // Native parking repair leaves a failed search unspawned with no
+            // keeper or lane. Reattaching this through a save would give the
+            // resident an unusable vehicle and prevent native cleanup.
+            if (lease.ServiceState == 0 && lease.Rented && car.m_Keeper == Entity.Null &&
+                EntityManager.HasComponent<Game.Objects.Unspawned>(lease.Bike) &&
+                EntityManager.HasComponent<ParkedCar>(lease.Bike) &&
+                EntityManager.GetComponentData<ParkedCar>(lease.Bike).m_Lane == Entity.Null &&
+                !EntityManager.HasComponent<FixParkingLocation>(lease.Bike)) continue;
             // Never overwrite a different surviving keeper.
             if (car.m_Keeper != keeper && car.m_Keeper != Entity.Null) { lease.ServiceState = 5; continue; }
             if (!EntityManager.HasComponent<BicycleOwner>(keeper)) EntityManager.AddComponent<BicycleOwner>(keeper);
@@ -77,9 +95,22 @@ public partial class BikeshareProbeSystem : IDefaultSerializable, ISerializable,
             if (owner.m_Bicycle != Entity.Null && owner.m_Bicycle != lease.Bike && Live(owner.m_Bicycle))
             { lease.ServiceState = 5; continue; }
             EntityManager.SetComponentData(keeper, new BicycleOwner { m_Bicycle = lease.Bike });
-            EntityManager.SetComponentEnabled<BicycleOwner>(keeper, lease.ServiceState == 0 && !lease.PlacementPending);
+            EntityManager.SetComponentEnabled<BicycleOwner>(keeper, lease.ServiceState == 0 && !departing && !lease.PlacementPending);
             car.m_Keeper = keeper; EntityManager.SetComponentData(lease.Bike, car);
             NameSharedRental(lease.Bike);
+            // A price comparison is session-local. Ask native routing to reassess any
+            // saved paid offer that still has its bicycle parked and ready to collect.
+            if (lease.FareQuote > 0 && lease.ServiceState == 0 && !lease.Rented && !lease.Returning &&
+                !lease.PlacementPending && EntityManager.HasComponent<ParkedCar>(lease.Bike))
+            {
+                var actor = LeaseActor(lease);
+                if (actor != Entity.Null && EntityManager.HasComponent<PathOwner>(actor))
+                {
+                    var path = EntityManager.GetComponentData<PathOwner>(actor);
+                    path.m_State |= PathFlags.Obsolete;
+                    EntityManager.SetComponentData(actor, path);
+                }
+            }
         }
         _journal.Configuration.providerEnabled = _savedLending; _journal.PersistConfiguration();
         _restoreOwnership = false;
@@ -92,7 +123,7 @@ public partial class BikeshareProbeSystem : IDefaultSerializable, ISerializable,
     {
         Dependency.Complete(); EntityManager.CompleteAllTrackedJobs();
         WriteServiceState("service-save-snapshot.json");
-        writer.Write(7);
+        writer.Write(9);
         writer.Write(_journal.Configuration.providerEnabled);
         writer.Write(_stations.Count);
         foreach (var station in _stations.Values)
@@ -120,15 +151,18 @@ public partial class BikeshareProbeSystem : IDefaultSerializable, ISerializable,
             writer.Write(lease.RouteAccepted); writer.Write(lease.MovementObserved); writer.Write(lease.StopObserved); writer.Write(lease.WasDriving);
             writer.Write(lease.HomewardObserved); writer.Write(lease.ServiceState); writer.Write(lease.Operation); writer.Write(lease.ReturnFrame); writer.Write(lease.StationStock); writer.Write(lease.ReusedFrom); writer.Write(lease.PreviousRider);
             writer.Write(lease.LastBikePosition); writer.Write(lease.LastBikePositionKnown); writer.Write(lease.NativeRecoveryPickup);
+            writer.Write(lease.FareQuote); writer.Write(lease.FareHousehold); writer.Write(lease.FarePayment);
         }
         SerializeDistribution(writer);
+        SerializeEconomy(writer);
+        SerializeRentalHistory(writer);
     }
     public void Deserialize<TReader>(TReader reader) where TReader : IReader
     {
         _loadedForCleanup = false;
         _saveMetadataRead = true;
-        reader.Read(out int schema); if (schema < 1 || schema > 7) throw new InvalidOperationException("Unsupported City Bikes save schema.");
-        _stations.Clear(); _fleets.Clear(); _providerLeases.Clear(); _legacyStations.Clear(); _unresolvedLegacyBuildings.Clear(); _offerHistory.Clear();_stationReturns.Clear();
+        reader.Read(out int schema); if (schema < 1 || schema > 9) throw new InvalidOperationException("Unsupported City Bikes save schema.");
+        _stations.Clear(); _fleets.Clear(); ClearProviderLeases(); _legacyStations.Clear(); _unresolvedLegacyBuildings.Clear(); _offerHistory.Clear();_stationReturns.Clear();
         reader.Read(out bool enabled); _savedLending = enabled; _journal.Configuration.providerEnabled = enabled;
         reader.Read(out int count); CheckCount(count);
         var accounts = new Dictionary<string, ProviderStation>();
@@ -166,9 +200,22 @@ public partial class BikeshareProbeSystem : IDefaultSerializable, ISerializable,
             reader.Read(out lease.HomewardObserved); reader.Read(out lease.ServiceState); reader.Read(out lease.Operation); reader.Read(out lease.ReturnFrame); if (schema >= 2) reader.Read(out lease.StationStock);
             if (schema >= 3) { reader.Read(out lease.ReusedFrom); reader.Read(out lease.PreviousRider); lease.PreviousCitizen = ProbeJournal.Key(lease.PreviousRider); }
             if (schema >= 5) { reader.Read(out lease.LastBikePosition); reader.Read(out lease.LastBikePositionKnown); reader.Read(out lease.NativeRecoveryPickup); }
-            _providerLeases.Add(lease.Id, lease);
+            if (schema >= 8)
+            {
+                reader.Read(out lease.FareQuote); reader.Read(out lease.FareHousehold); reader.Read(out lease.FarePayment);
+                if (lease.FareQuote < 0 || lease.FareQuote > BikeshareEconomy.MaxFare ||
+                    lease.FarePayment < -1 || lease.FarePayment > lease.FareQuote)
+                    throw new InvalidOperationException("Invalid saved City Bikes fare.");
+            }
+            else if (lease.Rented) lease.FarePayment = 0;
+            // Rebuild the transient dock count from the existing saved loan link.
+            if (lease.ReusedFrom.Length > 0) lease.Station.Inventory.RestoreInPlaceOffer(lease.Id);
+            RegisterProviderLease(lease, restoring: true);
         }
         DeserializeDistribution(reader, schema);
+        if (schema >= 8) DeserializeEconomy(reader);
+        if (schema >= 9) DeserializeRentalHistory(reader);
+        else ResetRentalHistory();
         _restoreOwnership = true; _legacyScanPending = true;
     }
     private static void CheckCount(int count)

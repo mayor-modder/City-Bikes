@@ -156,6 +156,21 @@ class ProviderEvidenceTests(unittest.TestCase):
                     leases=[dict(donor, state=3)])
         self.assertEqual('failed', provider.verify([held, idle])['status'])
 
+    def test_retired_cargo_reduces_fleet_and_cannot_be_refunded(self):
+        start, *rides = trace()
+        for donor in (True, False):
+            cargo = dict(start, eventName='provider_baseline', available=19, returning=1,
+                         fleetSize=20, leases=[dict(token='cargo', state=5, citizen='',
+                            bike='0:0' if donor else 'old:1', pickup='station:1', stationStock=donor)])
+            retired = dict(start, eventName='provider_ledger_receipt', caseId='cargo',
+                           destinationEpoch='', ledgerAction='retired', bikeExists=False)
+            after = dict(start, eventName='provider_ledger_checkpoint', fleetSize=19, available=19, leases=[])
+            adjusted = [dict(ride, available=ride['available']-1) for ride in rides]
+            self.assertEqual('passed', provider.verify([cargo, retired, after, *adjusted])['status'])
+            for invalid in ([retired, retired], [dict(retired, destinationEpoch='pool')],
+                            [dict(retired, bikeExists=True)], [retired, dict(after, fleetSize=20, available=20)]):
+                self.assertEqual('failed', provider.verify([cargo, *invalid, *adjusted])['status'])
+
     def test_donor_stock_requires_delivery_to_another_station(self):
         rows = trace()
         for donor in (True, False):

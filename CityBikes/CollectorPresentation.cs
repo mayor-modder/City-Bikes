@@ -12,9 +12,9 @@ internal static class CollectorPresentation
     }
     public static IReadOnlyDictionary<string,string> Labels {get;}=new Dictionary<string,string>
     {
-        {"CityBikesCollecting","Collecting bikes"},{"CityBikesLoading","Loading bikes"},
+        {"CityBikesCollecting","Collecting vehicles"},{"CityBikesLoading","Loading vehicles"},
         {"CityBikesCollectionDelayed","Collection delayed"},{"CityBikesFindingDeliveryRoute","Finding delivery route"},
-        {"CityBikesDeliveryDelayed","Delivery delayed"},{"CityBikesDelivering","Delivering bikes"},
+        {"CityBikesDeliveryDelayed","Delivery delayed"},{"CityBikesDelivering","Delivering vehicles"},
         {"CityBikesReturning","Returning to depot"},{"CityBikesRecovering","Recovering cargo"},{"CityBikesWaiting","Waiting for service"}
     };
     public static string Key(int service,int trip,bool loading,bool deliveryPending)=>service switch

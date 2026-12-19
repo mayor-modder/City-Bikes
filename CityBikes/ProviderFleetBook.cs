@@ -25,6 +25,19 @@ internal sealed class ProviderFleetBook
     public bool HasBorrower(string customer) => _borrowers.Contains(customer);
     public bool MarkCargo(Fleet fleet, string token) => _loans.TryGetValue(token, out var loan) &&
         loan.Item1 == fleet && fleet.Inventory.MarkCargo(token);
+    // Retire exactly this cargo credit. CompleteDeliveryOut reduces the
+    // owning fleet and its cargo together without adding a stored vehicle.
+    public bool OwnsCargo(Fleet source, string token) =>
+        _fleets.TryGetValue(source.Source, out var owner) && owner == source &&
+        _loans.TryGetValue(token, out var loan) && loan.Item1 == source && loan.Item2.Length == 0 &&
+        source.Inventory.State(token) == 5;
+
+    public bool RetireCargo(Fleet source, string token)
+    {
+        if (!OwnsCargo(source, token) || !source.Inventory.CompleteDeliveryOut(token)) return false;
+        _loans.Remove(token);
+        return true;
+    }
     public bool CanDeliverBatch(IReadOnlyList<Tuple<Fleet,string>> cargo,Fleet destination,string reservation)
     {
         if(cargo.Count==0||!_fleets.TryGetValue(destination.Source,out var registered)||registered!=destination||
@@ -119,7 +132,7 @@ internal sealed class ProviderFleetBook
             source.Inventory.State(token)<0||source.Inventory.State(token)>4)return false;
         if(source==destination)
         {
-            if(source.Inventory.State(token)!=0&&source.Inventory.FreeDeliverySlots<=0)return false;
+            if(!source.Inventory.HoldsOfferDock(token)&&source.Inventory.FreeDeliverySlots<=0)return false;
             return Release(source,token);
         }
         if(destination.Inventory.FreeDeliverySlots<=0||!source.Inventory.CompleteMissingOut(token))return false;

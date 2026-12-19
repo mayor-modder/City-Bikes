@@ -38,6 +38,101 @@ namespace Bikeshareprototype
                 check(tour.Capacity==(schema>=6?200:9)&&loaded._distribution.vanCapacity==9,$"Schema {schema} preserves old capacities and user settings");
                 check(loaded._distribution.partialWaitMinutes==5&&loaded._distribution.localityMetres==750&&loaded._distribution.tripBudgetMetres==2500,$"Schema {schema} migrates only new local settings");
             }
+            foreach (int capacity in new[] { 90, 120, 200 })
+            {
+                var truck = new BikeshareProbeSystem();
+                var cargo = Enumerable.Range(0, capacity).Select(i => $"bike-{i}").ToList();
+                truck._tours.Add("truck", new DistributionTour
+                {
+                    Id = "truck", SourceEpoch = "source", DestinationEpoch = "receiver",
+                    Capacity = capacity, Heavy = true, State = 1, Index = capacity, Assets = cargo
+                });
+                var truckSave = new SaveWire();
+                truck.SerializeDistribution(truckSave);
+                var loaded = new BikeshareProbeSystem();
+                loaded.DeserializeDistribution(truckSave, 9);
+                var restoredTruck = loaded._tours["truck"];
+                check(truckSave.AtEnd && restoredTruck.Heavy && restoredTruck.Capacity == capacity &&
+                    restoredTruck.Index == capacity && restoredTruck.Assets.SequenceEqual(cargo),
+                    $"A saved {capacity}-vehicle truck retains its original capacity and every bike");
+            }
+            var recovering = new BikeshareProbeSystem();
+            foreach (var kind in new[] { "activeRental", "withdrawnOffer", "uncollectedOffer", "unfinishedLoading" })
+                recovering._providerLeases.Add(kind, new ProviderLease { ServiceState = 6, RecoveryKind = kind });
+            recovering._providerLeases.Add("live", new ProviderLease { ServiceState = 0, RecoveryKind = "activeRental" });
+            var recoveryWire = new SaveWire();
+            recovering.SerializeDistribution(recoveryWire);
+            var resumedCredits = new BikeshareProbeSystem();
+            foreach (var pair in recovering._providerLeases)
+                resumedCredits._providerLeases.Add(pair.Key, new ProviderLease { ServiceState = pair.Value.ServiceState });
+            resumedCredits._providerLeases.Add("old", new ProviderLease { ServiceState = 6 });
+            resumedCredits.DeserializeDistribution(recoveryWire, 9);
+            foreach (var pair in resumedCredits._providerLeases)
+                check(pair.Value.RecoveryKind == (pair.Key is "live" or "old" ? "" : pair.Key),
+                    $"Recovery category follows only the waiting credit through reload ({pair.Key})");
+            check(recoveryWire.AtEnd, "Recovery evidence does not change the binary save layout");
+
+            var interrupted = new BikeshareProbeSystem();
+            var restoredParking = new BikeshareProbeSystem();
+            foreach (var stage in new[] { InterruptedParking.Finish, InterruptedParking.Search, InterruptedParking.Garage })
+            {
+                interrupted._providerLeases.Add(stage.ToString(), new ProviderLease { Rented = true, ParkingCheck = stage });
+                restoredParking._providerLeases.Add(stage.ToString(), new ProviderLease { Rented = true });
+            }
+            interrupted._providerLeases.Add("other", new ProviderLease { ParkingCheck = InterruptedParking.Search });
+            restoredParking._providerLeases.Add("other", new ProviderLease { Rented = true });
+            interrupted._providerLeases.Add("finished", new ProviderLease { Rented = true, ParkingCheck = InterruptedParking.Garage });
+            restoredParking._providerLeases.Add("finished", new ProviderLease { ServiceState = 1, Rented = true });
+            interrupted._providerLeases.Add("gone", new ProviderLease { Rented = true, ParkingCheck = InterruptedParking.Search });
+            var parking = new SaveWire();
+            interrupted.SerializeDistribution(parking);
+            restoredParking.DeserializeDistribution(parking, 9);
+            check(parking.AtEnd && restoredParking._providerLeases.Count == 5, "No new lease or binary field for parking checks");
+            foreach (var pair in restoredParking._providerLeases)
+                check(pair.Value.ParkingCheck == (pair.Key is "other" or "finished" ? InterruptedParking.None :
+                    interrupted._providerLeases[pair.Key].ParkingCheck), $"Only matching, still active rentals resume parking ({pair.Key})");
+
+            var blocked = new BikeshareProbeSystem();
+            var lost = new DistributionTour { Id = "lost", Capacity = 8, State = 3, Retries = 900, RetryAt = 21234 };
+            lost.Progress.ObserveAccess(false, 113u, 262144u);
+            for (int i=0; i<RecoveryProgress.FailureLimit; i++) lost.Progress.RecordFailure();
+            blocked._tours.Add(lost.Id,lost);
+            blocked._tours.Add("other",new DistributionTour { Id="other", Capacity=8, State=3 });
+            var pause=new SaveWire();
+            blocked.SerializeDistribution(pause);
+            using (var record = System.Text.Json.JsonDocument.Parse(pause.Settings))
+            {
+                var rows = record.RootElement.GetProperty("recovery");
+                var item = rows[0];
+                var state = item.GetProperty("progress");
+                check(rows.GetArrayLength()==1 && item.GetProperty("id").GetString()=="lost" &&
+                    state.GetProperty("blocked").GetBoolean() && state.GetProperty("since").GetUInt32()==113 &&
+                    state.GetProperty("failures").GetInt32()==6 &&
+                    record.RootElement.GetProperty("vanCapacity").GetInt32()==blocked._distribution.vanCapacity,
+                    "Persist the actual clock and settings together, independently of the production reader");
+            }
+            foreach (string bad in new[] {
+                pause.Settings.Replace("\"lost\"", "\"nonexistent\""),
+                pause.Settings.Replace("\"failures\":6", "\"failures\":7"),
+                pause.Settings.Replace("\"since\":113", "\"other\":113")
+            })
+            {
+                var corrupt = new SaveWire();
+                blocked.SerializeDistribution(corrupt);
+                corrupt.Settings=bad;
+                bool invalid=false;
+                try { new BikeshareProbeSystem().DeserializeDistribution(corrupt,9); }
+                catch (InvalidOperationException) { invalid=true; }
+                check(invalid, "An incomplete timer or unknown tour cannot authorize cargo loss");
+            }
+            var resumed = new BikeshareProbeSystem();
+            resumed.DeserializeDistribution(pause,9);
+            var clock=resumed._tours["lost"].Progress;
+            check(pause.AtEnd && clock.Suspended && clock.blocked && clock.since==113u &&
+                resumed._tours["lost"].RetryAt==21234 && !resumed._tours["other"].Progress.blocked,
+                "A reload neither restarts the outage nor transfers a retry budget to another load");
+            check(!clock.ObserveAccess(false, 113+262143, 262144) && clock.ObserveAccess(false,113+262144,262144),
+                "A load still expires at its original deadline after reloading");
             var original=new BikeshareProbeSystem();
             original._tours.Add("new",new DistributionTour{Id="new",SourceEpoch="source",DestinationEpoch="receiver",Capacity=8,
                 Assets=new List<string>{"a","b"},Index=1,State=0,LocalRound=true,CollectionArea=new Entity{Index=20,Version=3},
@@ -60,6 +155,7 @@ namespace Bikeshareprototype
     {
         private readonly List<object> _values=new();private int _index;
         public bool AtEnd=>_index==_values.Count;
+        public string Settings { get => (string)_values[0]; set => _values[0] = value; }
         public void Write<T>(T value)=>_values.Add(value!);
         public void Read<T>(out T value)
         {
@@ -86,18 +182,5 @@ namespace Unity.Mathematics
         public static bool isfinite(float value)=>float.IsFinite(value);
         public static bool isfinite(float3 value)=>isfinite(value.x)&&isfinite(value.y)&&isfinite(value.z);
         public static bool all(bool value)=>value;
-    }
-}
-namespace UnityEngine
-{
-    public static class JsonUtility
-    {
-        private static readonly System.Text.Json.JsonSerializerOptions Options=new(){IncludeFields=true};
-        public static string ToJson(object value)=>System.Text.Json.JsonSerializer.Serialize(value,Options);
-        public static void FromJsonOverwrite(string json,object target)
-        {
-            var value=System.Text.Json.JsonSerializer.Deserialize(json,target.GetType(),Options)!;
-            foreach(var field in target.GetType().GetFields())field.SetValue(target,field.GetValue(value));
-        }
     }
 }

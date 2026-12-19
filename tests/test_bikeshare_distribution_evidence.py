@@ -30,6 +30,63 @@ def delivered_trace():
         row("tour_completed",asset="",stored=4,cargo=0),
     ]
 
+class CargoResolutionTests(unittest.TestCase):
+    def manifest(self, detached, units):
+        return dict(eventName="capture_started", session="session",
+                    inheritedTours=[dict(tour="tour", van="0:0" if detached else "1:1", cargoDetached=detached)],
+                    inheritedCargo=[dict(asset=f"a{i}", loan=f"l{i}", source="source",
+                                         stationStock=False, tour="tour") for i in range(units)])
+
+    def retirement(self):
+        before = row("cargo_retirement_ready", asset="a0", loan="l0", destination="", tourCargo=1,
+                     deliveryUnits=0, van="0:0", blockedFrames=262144, frame=310000)
+        after = dict(before, eventName="cargo_retired", fleet=3, cargo=0, tourCargo=0, sourceFleet=2)
+        return [self.manifest(True, 1), before, after]
+
+    def test_retirement_never_restores_stock(self):
+        trace = self.retirement()
+        result = verifier.verify(trace, required_completed=0)
+        self.assertTrue(result["passed"], result["errors"])
+        self.assertEqual((1, 0, 0), (result["retiredCargo"], result["pendingCargo"], result["delivered"]))
+        for changes in (dict(blockedFrames=262143), dict(loan="other"), dict(van="1:1"),
+                        dict(destination="station"), dict(bikeExists=True), dict(deliveryUnits=1)):
+            with self.subTest(changes=changes):
+                trace = self.retirement()
+                for entry in trace[1:]:
+                    entry.update(changes)
+                self.assertFalse(verifier.verify(trace, required_completed=0)["passed"])
+        trace = self.retirement()
+        for invalid in (trace[:1]+trace[2:], trace+trace[1:], [self.manifest(False, 1), *trace[1:]],
+                        [*trace[:2], dict(trace[2], stored=4, fleet=4, sourceStored=3, sourceFleet=3)]):
+            self.assertFalse(verifier.verify(invalid, required_completed=0)["passed"])
+
+    def split_load(self):
+        trace = [self.manifest(False, 2)]
+        for i in range(2):
+            before = row("delivery_ready", asset=f"a{i}", loan=f"l{i}", localRound=True, target=f"{3+i}:1",
+                         frame=10+i, destination=f"receiver{i}", fleet=6, sourceFleet=4-i,
+                         stored=4+i, cargo=2-i, receivingSlots=1, deliveryUnits=1, tourCargo=2-i)
+            after = dict(before, eventName="bike_delivered", stored=5+i, cargo=1-i, tourCargo=1-i,
+                         deliveryUnits=0, destinationStored=2, destinationFleet=2, sourceFleet=3-i)
+            trace.extend([before, after])
+            if not i:
+                trace.append(dict(after, eventName="delivery_remainder", asset="", loan=""))
+        return trace
+
+    def test_partial_drops_require_verified_stops_and_conserved_remainder(self):
+        trace = self.split_load()
+        result = verifier.verify(trace, required_completed=0)
+        self.assertTrue(result["passed"], result["errors"])
+        self.assertEqual((1, 2, 0), (result["splitDeliveries"], result["delivered"], result["pendingCargo"]))
+        self.assertFalse(verifier.verify(trace[:3]+trace[4:], required_completed=0)["passed"])
+        for i, changes in ((1, dict(deliveryUnits=2)), (2, dict(deliveryUnits=1)), (3, dict(tourCargo=0)),
+                           (4, dict(pathEnd=False)), (5, dict(van="4:1"))):
+            with self.subTest(changes=changes):
+                trace = self.split_load()
+                trace[i].update(changes)
+                self.assertFalse(verifier.verify(trace, required_completed=0)["passed"])
+
+
 class PathOnlyReturnEvidenceTests(unittest.TestCase):
     def trace(self):
         before=row("path_return_ready",van="0:0",tour="",assetState=6,source="home",destination="home",sourceFleet=4,destinationFleet=4,sourceStored=3,destinationStored=3,stored=3,held=1,cargo=0,inbound=1)
@@ -73,6 +130,16 @@ class DistributionEvidenceTests(unittest.TestCase):
         trace=delivered_trace()
         trace[0].update(loadingAccessChecked=True,loadingAccessValid=True,loadingHighway=False,loadingWalk=120,loadingRoad="9:1",loadingLane="10:1")
         self.assertTrue(verifier.verify(trace)["passed"])
+
+    def test_station_handoff_requires_connected_stop_and_physical_arrival(self):
+        for mode, walk, gap, accepted in (
+                ("walk", 200, 3, True), ("direct", 12, 1, True), ("walk", 200.1, 2, False),
+                ("none", 1, 1, False), ("walk", 20, 3.1, False), ("walk", float("nan"), 2, False),
+                ("walk", None, 1, False), ("walk", True, 0, False)):
+            with self.subTest(mode=mode, walk=walk, gap=gap):
+                rows = delivered_trace()
+                rows[3].update(stationAccess=mode, stationWalk=walk, endpointDistance=gap)
+                self.assertEqual(verifier.verify(rows)["passed"], accepted)
 
     def test_observed_native_loading_and_atomic_delivery_pass(self):
         result=verifier.verify(delivered_trace())
@@ -279,6 +346,32 @@ class DistributionEvidenceTests(unittest.TestCase):
             _, selected = read_capture(journal, "session", "session")
             self.assertTrue(verifier.verify(selected)["passed"])
 
+    def test_restore_checks_starting_manifests_even_if_no_cargo_moves(self):
+        marker = dict(session="session", eventName="capture_started", captureSchema=1,
+                      inheritedTours=[dict(tour="existing", van="0:0", cargoDetached=True)],
+                      inheritedCargo=[dict(tour="existing", asset="held", loan="saved-loan",
+                                           source="source", stationStock=False)])
+        restored = row("service_restored", captureSchema=1, tours=1, cargo=1)
+        result = verifier.verify([marker, restored], required_completed=0)
+        self.assertTrue(result["passed"], result["errors"])
+        self.assertEqual((result["inheritedTours"], result["inheritedCargo"]), (1, 1))
+        for field in ("inheritedTours", "inheritedCargo"):
+            incomplete = dict(marker)
+            del incomplete[field]
+            if field == "inheritedTours":
+                del incomplete["inheritedCargo"]
+            with self.subTest(missing=field):
+                result = verifier.verify([incomplete, restored], required_completed=0)
+                self.assertFalse(result["passed"])
+                self.assertTrue(any("restored" in error for error in result["errors"]))
+
+    def test_restore_with_empty_manifest_and_no_cargo_is_valid(self):
+        marker = dict(session="session", eventName="capture_started", captureSchema=1,
+                      inheritedTours=[], inheritedCargo=[])
+        restored = row("service_restored", captureSchema=1, tours=0, stored=4, cargo=0)
+        result = verifier.verify([marker, restored], required_completed=0)
+        self.assertTrue(result["passed"], result["errors"])
+
     def test_inherited_cargo_can_be_delivered_but_does_not_prove_a_fresh_tour(self):
         start = dict(session="session", eventName="capture_started",
                      inheritedTours=[dict(tour="in-flight", van="1:1")],
@@ -303,6 +396,28 @@ class DistributionEvidenceTests(unittest.TestCase):
         self.assertFalse(verifier.verify([marker, *trace], required_completed=0)["passed"])
         result = verifier.verify([dict(marker, pendingLoads=[pending]), *trace], required_completed=0)
         self.assertTrue(result["passed"], result["errors"])
+
+    def test_replacement_handoff_needs_both_lane_and_arrival_proof(self):
+        marker = dict(session="session", eventName="capture_started",
+                      inheritedTours=[dict(tour="tour", van="2:1", recoveryTarget="rendezvous")],
+                      inheritedCargo=[dict(tour="tour", asset="asset", loan="loan", source="source",
+                                           stationStock=False)])
+        tail = [dict(event, van="2:1") for event in delivered_trace()[2:]]
+        for change, ok in [
+            ({}, True), (dict(cargoWalk=0, cargoAccess="direct", heavy=True), True),
+            (dict(cargoWalk=32, cargoOffset=3, endpointDistance=3), True),
+            (dict(cargoLane="0:0"), False), (dict(cargoAccess="none"), False),
+            (dict(cargoOffset=3.1), False), (dict(cargoWalk=33), False),
+            (dict(cargoWalk=float("nan")), False), (dict(cargoWalk=0), False),
+            (dict(endpointDistance=3.01), False), (dict(heavy=True), False),
+            (dict(cargoAccess="direct", cargoWalk=1), False), (dict(cargoOffset=None), False),
+        ]:
+            with self.subTest(change=change):
+                proof = row("cargo_recovered", van="2:1", target="rendezvous", cargoLane="3:4",
+                            cargoAccess="walk", cargoOffset=1, cargoWalk=12, heavy=False)
+                proof.update(change)
+                result = verifier.verify([marker, proof, *tail], required_completed=0)
+                self.assertEqual(ok, result["passed"], result["errors"])
 
     def test_inherited_recovery_needs_the_exact_pending_rendezvous(self):
         marker = dict(session="session", eventName="capture_started",
@@ -417,6 +532,135 @@ class MissingReconciliationEvidenceTests(unittest.TestCase):
     def test_live_bike_cannot_receive_automatic_credit(self):
         rows=self.trace();rows[0]["bikeExists"]=True
         self.assertFalse(verifier.verify(rows,0)["passed"])
+    def test_recovery_counters_split_and_read_older_captures(self):
+        for kind, field, counter in (("activeRental", "rented", "missingRentals"),
+                ("withdrawnOffer", "cleanup", "withdrawnOffers"), ("uncollectedOffer", "offered", "missingOffers")):
+            for explicit in (False, True):
+                rows = self.trace()
+                if explicit:
+                    rows[1]["recoveryKind"] = kind
+                else:
+                    rows[0][field], rows[1][field] = 1, 0
+                result = verifier.verify(rows, 0)
+                self.assertEqual(result[counter], 1)
+                self.assertEqual(sum(result[k] for k in ("withdrawnOffers", "missingRentals", "missingOffers", "otherRecoveries")), 1)
+        self.assertEqual(verifier.verify(self.trace(), 0)["otherRecoveries"], 1)
+
+    def test_protected_departure_stays_rented_until_custody_is_verified(self):
+        guard = row("rental_departure_protected", van="0:0", bikeExists=True,
+                    assetState=0, rented=1, cargo=0)
+        request = dict(guard, eventName="rental_parking_requested", frame=11)
+        parked = dict(guard, eventName="rental_reparked", frame=12)
+        done = dict(guard, eventName="orphan_returned", frame=13, assetState=1, rented=0, idle=1)
+        for capture, pending, completed, missing in (
+            ([guard], 1, 0, 0), ([guard, request, parked], 1, 0, 0),
+            ([guard, request, parked, done], 0, 1, 0), ([guard, done], 0, 1, 0),
+            ([guard, request, dict(guard, eventName="rental_missing", frame=12,
+                                   bikeExists=False, recoveryKind="activeRental")], 0, 0, 1),
+        ):
+            result = verifier.verify(capture, 0)
+            self.assertTrue(result["passed"], result)
+            self.assertEqual((result["protectedDepartures"], result["pendingDepartures"],
+                              result["recoveredDepartures"], result["missingDepartures"]),
+                             (1, pending, completed, missing))
+        for capture in (
+            [guard, guard], [dict(guard, bikeExists=False)], [dict(guard, stationStock=True)],
+            [dict(guard, assetState=1)], [dict(guard, rented=0, idle=1)],
+            [guard, request, done], [guard, dict(request, asset="swapped")],
+            [guard, dict(done, frame=9)], [guard, done, done], [guard, dict(done, bikeExists=False)],
+            [guard, dict(done, assetState=0)], [guard, dict(done, asset="other")],
+            [guard, dict(done, eventName="rental_returned")],
+            [guard, request, dict(parked, eventName="rental_parking_failed"), done],
+        ):
+            with self.subTest(capture=capture):
+                self.assertFalse(verifier.verify(capture, 0)["passed"])
+
+    def test_parking_after_interruption_needs_a_live_matching_rental(self):
+        request = row("rental_parking_requested", van="0:0", assetState=0, source="same",
+                      rented=1, cargo=0, bikeExists=True)
+        parked = dict(request, eventName="rental_reparked", frame=13)
+        result = verifier.verify([request, parked], 0)
+        self.assertTrue(result["passed"], result)
+        self.assertEqual((result["interruptedParking"], result["reparkedRentals"],
+                          result["pendingParking"], result["missingRentalsDetected"]), (1, 1, 0, 0))
+        for invalid in ([parked], [request, request], [request, parked, parked],
+                        [request, dict(parked, bikeExists=False)], [request, dict(parked, asset="other")],
+                        [request, dict(parked, loan="other")], [request, dict(parked, assetState=1)],
+                        [dict(request, stationStock=True)], [request, dict(parked, frame=9)]):
+            with self.subTest(invalid=invalid):
+                self.assertFalse(verifier.verify(invalid, 0)["passed"])
+        absent = dict(parked, eventName="rental_missing", recoveryKind="activeRental", bikeExists=False)
+        for events, pending, lost, parked_count in (([request], 1, 0, 0), ([request, absent], 0, 1, 0),
+                ([request, parked, absent], 0, 1, 1), ([request, parked, request, parked], 0, 0, 2)):
+            result = verifier.verify(events, 0)
+            self.assertTrue(result["passed"], result)
+            self.assertEqual((result["pendingParking"], result["missingRentalsDetected"],
+                              result["reparkedRentals"]), (pending, lost, parked_count))
+
+    def test_garage_parking_requires_one_request_on_the_same_active_loan(self):
+        start = row("rental_parking_requested", van="0:0", assetState=0,
+                    rented=1, cargo=0, bikeExists=True)
+        garage = dict(start, eventName="rental_garage_requested", frame=11)
+        end = dict(start, eventName="rental_reparked", frame=12)
+        result = verifier.verify([start, garage, end], 0)
+        self.assertTrue(result["passed"], result)
+        self.assertEqual((result["garageParking"], result["pendingParking"],
+                          result["reparkedRentals"]), (1, 0, 1))
+        for rows in ([garage], [start, garage, garage], [start, dict(garage, asset="new")],
+                     [start, dict(garage, loan="new")], [start, dict(garage, bikeExists=False)],
+                     [start, dict(garage, frame=9)], [start, garage, dict(end, frame=10)]):
+            with self.subTest(rows=rows):
+                self.assertFalse(verifier.verify(rows, 0)["passed"])
+        marker = dict(session="session", eventName="capture_started", frame=11,
+                      pendingParking=[dict(asset="asset", loan="loan", source="source", garage=True)])
+        self.assertTrue(verifier.verify([marker, end], 0)["passed"])
+        self.assertFalse(verifier.verify([marker, garage], 0)["passed"])
+
+    def test_local_parking_stock_only_returns_once_to_its_own_account(self):
+        hold = row("parking_stock_held", assetState=6, stationStock=True, van="0:0",
+                   tour="", held=1, cargo=0)
+        release = dict(hold, eventName="parking_stock_released", stored=4, held=0, frame=11)
+        marker = dict(session="session", eventName="capture_started", frame=10,
+                      parkingHolds=[dict(asset="asset", loan="loan", source="source")])
+        for before in (hold, marker):
+            result = verifier.verify([before, release], 0)
+            self.assertTrue(result["passed"], result)
+            self.assertEqual((result["parkingStockReleased"], result["parkingStockPending"]), (1, 0))
+            self.assertEqual(verifier.verify([before], 0)["parkingStockPending"], 1)
+            for bad in (dict(release, asset="new"), dict(release, source="another"),
+                        dict(release, loan="new"), dict(release, stationStock=False),
+                        dict(release, tour="truck"), dict(release, van="3:1"),
+                        dict(release, bikeExists=True), dict(release, assetState=4),
+                        dict(release, frame=9), dict(release, nativeRecovery=True)):
+                with self.subTest(bad=bad):
+                    self.assertFalse(verifier.verify([before, bad], 0)["passed"])
+        for rows in ([release], [hold, hold], [hold, release, release], [hold, release, hold],
+                     [marker, hold], [marker, dict(hold, loan="new")],
+                     [dict(marker, parkingHolds=marker["parkingHolds"] * 2)]):
+            with self.subTest(rows=rows):
+                self.assertFalse(verifier.verify(rows, 0)["passed"])
+
+    def test_rental_disappearance_counted_before_dock_credit_and_only_once(self):
+        detected = row("rental_missing", van="0:0", assetState=0, source="same", rented=1, cargo=0,
+                       recoveryKind="activeRental")
+        waiting = row("bike_missing_waiting_capacity", van="0:0", assetState=6, source="same",
+                      held=1, cargo=0, recoveryKind="activeRental")
+        for rows, observed, recovered in (([detected, waiting], 1, 0),
+                                          ([detected, waiting] + self.trace(), 1, 1), (self.trace(), 0, 1)):
+            for entry in rows:
+                if entry["eventName"] == "bike_missing_reconciled":
+                    entry["recoveryKind"] = "activeRental"
+            result = verifier.verify(rows, 0)
+            self.assertTrue(result["passed"], result["errors"])
+            self.assertEqual((result["missingRentalsDetected"], result["missingRentals"]), (observed, recovered))
+        # A foreign keeper can quarantine the loan during ownership remapping.
+        self.assertTrue(verifier.verify([dict(detected, assetState=5)], 0)["passed"])
+        for invalid in (dict(detected, assetState=4), dict(detected, rented=0, stored=4),
+                        dict(detected, stationStock=True), dict(detected, loan="0:0")):
+            self.assertFalse(verifier.verify([invalid], 0)["passed"])
+        self.assertFalse(verifier.verify([detected, detected], 0)["passed"])
+        self.assertFalse(verifier.verify([dict(detected, bikeExists=True)], 0)["passed"])
+
     def test_duplicate_missing_credit_rejected(self):
         rows=self.trace();rows.append(rows[-1].copy())
         self.assertFalse(verifier.verify(rows,0)["passed"])
@@ -437,6 +681,13 @@ class LocalRoundEvidenceTests(unittest.TestCase):
         for count, wait, expected in ((4, 4.9, False), (4, 5, True), (7, 5, True), (2, 99, False)):
             with self.subTest(count=count, wait=wait):
                 self.assertEqual(verifier.verify([self.dispatch(count, wait)], required_completed=0)["passed"], expected)
+
+    def test_urgent_partial_load_counts_as_a_partial_vehicle_load(self):
+        event = self.dispatch(count=2)
+        event.update(batchTarget=1, partialWaitMinutes=0, vehicleCapacity=16)
+        result = verifier.verify([event], required_completed=0)
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["fullLocalLoads"], 0)
 
     def test_complete_trip_budget_is_checked(self):
         event=self.dispatch();event["plannedMetres"]=2501

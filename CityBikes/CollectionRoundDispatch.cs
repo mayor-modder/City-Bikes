@@ -22,7 +22,7 @@ public partial class BikeshareProbeSystem
     }
     private readonly Dictionary<string,RoundDraft> _roundDrafts=new Dictionary<string,RoundDraft>();
     private bool PlanCollectionRound(string key,Entity start,ProviderStation destination,DistributionVanSystem transport,
-        uint frame,bool night,int limit,int maxStops,bool heavy,float budget,bool loaded,out RoundDraft draft,out CollectionPlan plan,int minimumBatch=1,DistributionTour? tour=null)
+        uint frame,bool night,int limit,int maxStops,bool heavy,float budget,bool loaded,out RoundDraft draft,out CollectionPlan plan,int minimumBatch=1,DistributionTour? tour=null,bool urgent=false)
     {
         plan=new CollectionPlan();draft=null!;
         if(!transport.TryCollectionAnchor(start,out var origin)||!transport.TryCollectionAnchor(destination.Building,out var receiver))return false;
@@ -53,8 +53,9 @@ public partial class BikeshareProbeSystem
             }
             draft.Groups.AddRange(groups.Values.OrderBy(g=>math.distance(g.Anchor.Position,origin.Position)/Math.Max(1,g.LoanIds.Count))
                 .Take(CollectionSeedSearch.MaxRackGroups));
-            var donor=_stations.Values.Where(s=>s!=destination&&Accessible(s)&&PickupReady("station:"+s.Fleet.Epoch,frame)&&
+            var donor=_stations.Values.Where(s=>s!=destination&&PickupReady("station:"+s.Fleet.Epoch,frame)&&
                 s.Inventory.Stored>DistributionPolicy.Target(s.Inventory.Capacity,night,_distribution.dayTargetPercent,_distribution.nightTargetPercent))
+                .Where(s=>Accessible(s, tour?.Id ?? ""))
                 .OrderBy(s=>math.distancesq(Position(s.Building),origin.Position)).FirstOrDefault();
             if(donor!=null&&transport.TryCollectionAnchor(donor.Building,out var donorAnchor))draft.Groups.Add(new RoundGroup{Anchor=donorAnchor,Donor=donor});
             if(_roundDrafts.Count>=64)_roundDrafts.Remove(_roundDrafts.OrderBy(p=>p.Value.Frame).First().Key);
@@ -93,12 +94,14 @@ public partial class BikeshareProbeSystem
             draft.TruckSeeds.Reset();
         }
         var anchors=draft.Groups.Select(g=>g.Anchor).ToArray();
+        int dispatchTarget = tour == null && !heavy ? DistributionPolicy.VanDispatchTarget(_distribution.vanCapacity) : _distribution.vanCapacity;
         plan=CollectionRoutePlanner.Plan(stops,new CollectionStop(-1,origin.Position.x,origin.Position.z,0),
             new CollectionStop(-2,receiver.Position.x,receiver.Position.z,0),limit,maxStops,night,
             (a,b)=>transport.CollectionRoadDistance(a==-1?origin:a==-2?receiver:a==-3?area!:a==-4?depot:anchors[a],
                 b==-1?origin:b==-2?receiver:b==-3?area!:b==-4?depot:anchors[b],heavy),budget,loaded,minimumBatch,
-                _distribution.vanCapacity,tour?.Locality??_distribution.localityMetres,area==null?(int?)null:-3,-4,
-                heavy?draft.TruckSeeds:draft.VanSeeds,frame,dispatchTruck:heavy&&tour==null);
+                dispatchTarget,tour?.Locality??_distribution.localityMetres,area==null?(int?)null:-3,-4,
+                heavy?draft.TruckSeeds:draft.VanSeeds,frame,dispatchTruck:heavy&&tour==null,preferVerifiedPartial:urgent,
+            pickupAvailable:index=>transport.PickupLaneAvailable(anchors[index],tour?.Id));
         if (waitMembers != null && !plan.Pending && plan.Bikes > 0)
             draft.Wait = _collectionWaits.Observe(plan.Stops.SelectMany(index => waitMembers[index]));
         return !plan.Pending&&plan.Bikes>0;
@@ -126,6 +129,7 @@ public partial class BikeshareProbeSystem
         foreach(var index in plan.Stops)
         {
             var group=draft.Groups[index];var quota=Math.Min(remaining,plan.Pickups[index]);
+            if (!transport.PickupLaneAvailable(group.Anchor, tour.Id)) continue;
             if(group.Donor!=null)
             {
                 if (!RoundDonorMatches(group, group.Donor, transport, frame)) continue;
@@ -134,7 +138,7 @@ public partial class BikeshareProbeSystem
                 {
                     if(!_fleets.TryReserveStoredForCollection(group.Donor.Fleet,Guid.NewGuid().ToString("N"),out var id))break;
                     var lease=new ProviderLease{Id=id,Station=group.Donor,Provider=group.Donor.Building,StationStock=true,ServiceState=2,Operation=tour.Id};
-                    _providerLeases.Add(id,lease);tour.Assets.Add(id);remaining--;
+                    RegisterProviderLease(lease);tour.Assets.Add(id);remaining--;
                 }
             }
             else foreach (var lease in RoundPickups(group, transport, frame))
@@ -152,7 +156,7 @@ public partial class BikeshareProbeSystem
         pending=false;var trip=transport.Get(tour.Id);var destination=Account(tour.DestinationEpoch);var source=Account(tour.SourceEpoch);
         if(trip==null||!Accessible(destination)||!Accessible(source)||
             !transport.TryCollectionArea(tour.CollectionArea,tour.AreaPosition,out var area)||
-            !transport.TryCollectionAnchor(trip.Van,out var current)||!transport.TryCollectionAnchor(destination!.Building,out var receiver)||
+            !transport.TryCollectionOrigin(trip,out var current)||!transport.TryCollectionAnchor(destination!.Building,out var receiver)||
             !transport.TryCollectionAnchor(source!.Building,out var depot))return false;
         transport.BeginCollectionPlanning(frame/512*512);
         var distance=trip.Distance;
@@ -175,10 +179,11 @@ public partial class BikeshareProbeSystem
     private bool TryRoundTopUp(DistributionTour tour,DistributionVanSystem transport,uint frame)
     {
         var cargo=Cargo(tour).Count;var destination=Account(tour.DestinationEpoch);var trip=transport.Get(tour.Id);
-        if(!tour.LocalRound||!_distribution.enabled||tour.ExtraBatches>=2||tour.Capacity>90||cargo>=tour.Capacity||!Accessible(destination)||trip==null||!Live(trip.Van))return false;
+        if(!tour.LocalRound||!_distribution.enabled||tour.ExtraBatches>=2||tour.Capacity>DistributionPolicy.TruckCapacity||cargo>=tour.Capacity||!Accessible(destination)||trip==null||!Live(trip.Van))return false;
         var stopsLeft=(tour.Heavy?Math.Max(32,_distribution.maxStops):_distribution.maxStops)-tour.PlannedStops;
         if(stopsLeft<=0)return false;
-        var remaining=Math.Min(tour.Capacity-cargo,ReceivingSlots(destination,tour.Id)-cargo);
+        var refillLimit = DistributionPolicy.RefillLoadLimit(IsUndergroundHub(destination!), tour.Night, tour.Capacity);
+        var remaining=Math.Min(refillLimit-cargo,ReceivingSlots(destination,tour.Id)-cargo);
         if(remaining<=0)return false;
         if(tour.PlanningStarted==0)tour.PlanningStarted=frame;
         transport.BeginCollectionPlanning(frame/512*512);

@@ -4,16 +4,24 @@ The mod reuses a native van and sign geometry, applies black vehicle paint throu
 
 The embedded logo is the original 568 x 400 transparent PNG supplied from `Assets/Branding/citybikes.png`. SHA256: `32AE1BF1B9178176B32CC6C15C7F591BE6117743BA203A570C19A0E5F2006A6F`. Display scaling preserves the original aspect ratio.
 
+## Station placement
+
+Each station uses its saved prefab name to select a local mounting point. The three timber storage buildings have a framed poster on the wall to the left of the door. The standard hub has an angled stand just inside the hedge opening. The large hub uses the lawn beside its parking sign. The underground hub uses the recessed space beside its glass entrance.
+
+The branding refresh checks the base of each freestanding sign, including its rotation and 15 cm of clearance. It reads walking polygons, rack lanes, hedge curves and visible prop bounds in building coordinates. A blocked custom position falls back to the measured mounting point. If that is blocked too, the sign stays hidden until a later refresh finds it clear. The mod leaves the building's walking areas, paths, parking capacity and landscaping intact.
+
+Wall posters and freestanding signs share the same localized artwork. Wall mounting points and poster dimensions are fixed to fit the facade. The stand controls below apply to the three hubs.
+
 ## Controls
 
-`ModsSettings/BikesharePrototype/branding-control.json` is polled every two real seconds, including while paused. `branding-status.txt` reports the shader, selected sign source, and current visual counts. `Logs/CityBikes.log` records source selection, board dimensions, and van bounds.
+`ModsSettings/BikesharePrototype/branding-control.json` is polled every two real seconds, including while paused. With support diagnostics enabled, `branding-status.txt` reports the shader, sign source, language and number of visible signs.
 
 | Setting | Purpose |
 | --- | --- |
 | `enabled` | Enable or remove decorative signs and logo panels. Native black van paint remains applied for that vehicle. |
 | `signPrefab` | Exact upright sign prefab override; empty selects a loaded Stand01/Stand02/signboard candidate. A-frame and ADDAD replacement names are excluded. |
 | `signHeight` | Total reused sign height, in metres. Default 2.1. |
-| `signSideOffset`, `signFrontOffset` | Position the whole sign beside the station's calculated front. |
+| `signSideOffset`, `signFrontOffset` | Adjust the stand in metres relative to the hub's mounting point. The existing defaults of 0 and -0.35 preserve that point. |
 | `signBoardBottom`, `signBoardTop`, `signBoardWidth` | Fit the new black board inside the native upright frame, as fractions of its total height/width. Defaults 0.18, 0.98, 0.90. |
 | `signBoardZ` | Move the board and its attached logos toward/away from the frame's centre plane, in metres. |
 | `signLogoX`, `signLogoY`, `signLogoZ` | Small logo adjustments relative to the new board; positive Z moves both logos outward. |
@@ -44,11 +52,13 @@ Automatic van placement now intersects a ray with readable native LOD0 body tria
 
 ## Isolated test setup
 
-Use a disposable city with a few roads and normal City Bikes placements. Check that each station has an upright black board with the logo centred and flush on both faces. An empty van run can verify the source prefab, black paint, side and rear alignment, and logo attachment during movement. Use the game window and local mod logs for verification.
+Use a disposable city with one of each station. Check the three wall posters and both sides of each freestanding sign. Look for clear entrances, paths and racks. Switch the interface language while paused and confirm that the lettering changes on existing signs. Change back to English and check again. An empty van run can verify the source prefab, black paint, side and rear alignment, and logo attachment during movement.
 
-### New sign artwork and MCP-assisted validation
+### Station artwork
 
-The user supplied `Assets/Branding/sign.png` (SHA256 `B159792C7794C057F387B02F6C653F060FD6B7D0B954443034EFF5ECA6B58AC5`). It is embedded separately as `CityBikes.CityBikesSign.png` and fitted without cropping to 99% of the two-sided upright board. The original transparent logo remains the van artwork.
+The mod combines `Assets/Branding/sign.png` with the lettering for the current language in `Assets/Branding/Type`. The embedded resources use `Bikeshareprototype.CityBikesSign.png` and `Bikeshareprototype.StationText.<locale>.png`. All signs share one material. See the [artwork notes](../docs/ARTWORK.md) to update a caption. The van uses the original transparent logo.
+
+### Earlier van alignment trials
 
 The signs passed visual checks. The native van-body mesh sample succeeded with side panels at x=+/-1.23 m and the rear at z=-3.56 m. HDRP reported a transparent surface and queue 3000. The van logo initially appeared only on hover, and diagnostics showed zero persistent van logos. Increasing clearance by 3 cm did not help. The follow-up resolves persistent vans by their dedicated prefab through native Car/PrefabRef/Transform, excludes temporary tool entities, and uses InterpolatedTransform when available.
 

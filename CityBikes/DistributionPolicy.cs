@@ -61,26 +61,71 @@ internal sealed class CandidateSweep<T>
         _pages.Reset();
     }
 }
+internal enum ObsoleteRouteAction { Wait, Replan, Fail }
 internal enum DistributionFailureAction { AwaitLoading, RetireEmpty, RecoverCargo, RetryRecovery, RerouteDelivery }
 internal static class DistributionPolicy
 {
     public static int TourWorkPriority(int state,bool loaded)=>loaded?(state==1||state==3?0:1):2;
+    internal const float LoadingClearance = 12f;
+    internal const float TruckLoadingClearance = 22f;
+    internal const float LoadingEndpointTolerance = 3f;
+    public static bool ValidOffStreetStop(bool buildingOwned, float centreDistance, float streetWidth, float entryLength, float exitLength, bool heavy = false) =>
+        buildingOwned && !float.IsNaN(centreDistance) && !float.IsInfinity(centreDistance) && !float.IsNaN(streetWidth) && !float.IsInfinity(streetWidth) && streetWidth > 0 &&
+        centreDistance >= streetWidth / 2 + RequiredLoadingClearance(heavy) &&
+        !float.IsInfinity(entryLength) && !float.IsInfinity(exitLength) &&
+        entryLength >= RequiredLoadingClearance(heavy) && exitLength >= RequiredLoadingClearance(heavy);
+
+    private static float RequiredLoadingClearance(bool heavy) => heavy ? TruckLoadingClearance : LoadingClearance;
+
+    public static PickupCompletion FinishPickup(bool removed, bool vanOnSite, bool expired) =>
+        !vanOnSite ? PickupCompletion.Release : removed ? PickupCompletion.Load :
+        expired ? PickupCompletion.Release : PickupCompletion.Wait;
+
+    public static bool ValidLoadingArrival(bool onLoadingLane, float endpointDistance) =>
+        onLoadingLane && endpointDistance >= 0 && endpointDistance <= LoadingEndpointTolerance;
+
+    public static bool ValidCurbArrival(bool linkedToRoute, bool sameRoad, bool heavy, float endpointDistance, float driveLaneDistance) =>
+        !heavy && ValidLoadingArrival(linkedToRoute, endpointDistance) && ValidLoadingArrival(sameRoad, driveLaneDistance);
+
     public static bool ValidLoadingAccess(bool highway,bool connected,float walk) => !highway&&connected&&!float.IsNaN(walk)&&!float.IsInfinity(walk)&&walk>=0&&walk<=200;
     public static string VehicleTitle(bool heavy) => heavy?"City Bikes Distribution Truck":"City Bikes Distribution Van";
     public static int ReceivingSlots(int sharedFree,int nativeCapacity,int nativeParked,int inbound,int stored=0) =>
         sharedFree<0||nativeCapacity<0||nativeParked<0||inbound<0||stored<0?0:
         Math.Max(0,Math.Min(sharedFree,nativeCapacity-nativeParked-inbound-stored));
-    public static int MinimumDispatchLoad(int vanCapacity) => Math.Min(vanCapacity,Math.Max(2,(vanCapacity+1)/2));
+    public static int VanDispatchTarget(int vanCapacity) => Math.Min(vanCapacity, 8);
+    public static int MinimumDispatchLoad(int vanCapacity, bool urgent = false)
+    {
+        int target = VanDispatchTarget(vanCapacity);
+        return urgent ? 1 : Math.Min(target, Math.Max(2, (target + 1) / 2));
+    }
+    // Called for an obsolete path only, after checking native failure and stuck flags.
+    public static ObsoleteRouteAction ObsoleteRoute(bool pending, bool requiresNewPath, bool retried, bool atEnd) =>
+        pending ? ObsoleteRouteAction.Wait :
+        requiresNewPath && !retried && !atEnd ? ObsoleteRouteAction.Replan : ObsoleteRouteAction.Fail;
+
     public static bool MissingCollector(bool live,int state)=>!live&&(state==1||state==2||state==3);
-    public static bool CanDispatch(int reserved,int vanCapacity,double elapsed,double wait) =>
-        reserved>=vanCapacity || reserved>=MinimumDispatchLoad(vanCapacity)&&elapsed>=wait;
+    public static bool CanDispatch(int reserved, int vanCapacity, double elapsed, double wait, bool urgent = false) =>
+        urgent ? reserved > 0 : reserved >= VanDispatchTarget(vanCapacity) ||
+            reserved >= MinimumDispatchLoad(vanCapacity) && elapsed >= wait;
+
+    public static int RecoveryCollectorLimit(int maxCollectors, bool emptyReceiver, bool urgentDispatchPending)
+    {
+        if (!emptyReceiver) return maxCollectors;
+        if (maxCollectors == 1) return urgentDispatchPending ? 0 : 1;
+        return maxCollectors / 2;
+    }
+    internal static bool RetryPending(uint frame, uint retryAt) =>
+        retryAt != 0 && unchecked((int)(retryAt - frame)) > 0;
+    public static int DeliverySize(int cargo, int slots) => Math.Max(0, Math.Min(cargo, slots));
     public static bool CanReceiveLoad(int cargo,int slots) => cargo>0&&slots>=cargo;
     public static bool WithinDeliveryBudget(float there,float back,float travelled,float budget,float fallback,bool wider) =>
         !float.IsNaN(there)&&!float.IsInfinity(there)&&there>=0 &&
         (wider?there<=fallback:!float.IsNaN(back)&&!float.IsInfinity(back)&&back>=0&&travelled+there+back<=budget);
     public static bool UsesCollectorSlot(int state,bool vanLive)=>state==0||vanLive&&(state==1||state==2||state==3);
     public static bool UseHeavy(int reserved,int vanCapacity) => reserved>vanCapacity;
-    public static int CollectorCapacity(int stationCapacity,bool heavyReady,int vanCapacity) => stationCapacity>=100&&heavyReady?90:vanCapacity;
+    public const int TruckCapacity = 120;
+    public static int CollectorCapacity(int stationCapacity,bool heavyReady,int vanCapacity) =>
+        stationCapacity>=100&&heavyReady?TruckCapacity:vanCapacity;
     public static bool CanRestoreMissingCredit(bool exists,bool stationStock,int service,int inventory) =>
         !exists&&!stationStock&&inventory>=0&&inventory<=4&&
         (service==0||service==1||service==2||service==5||service==6);
@@ -88,6 +133,11 @@ internal static class DistributionPolicy
     public static bool ValidStationAccess(float frontDistance,float roadWidth) =>
         !float.IsNaN(frontDistance)&&!float.IsInfinity(frontDistance)&&frontDistance>=0&&
         !float.IsNaN(roadWidth)&&!float.IsInfinity(roadWidth)&&roadWidth>=0&&frontDistance<=roadWidth*0.5f+8.4f;
+    // A station set back from the curb needs a reciprocal, walkable road
+    // connection. Avoid stale road links after a move and stacked networks.
+    public static bool ValidStationWalk(float frontDistance,float roadWidth,float rise,bool linked) =>
+        linked && roadWidth > 0 && !float.IsInfinity(roadWidth) &&
+        frontDistance >= 0 && frontDistance <= roadWidth * .5f + 24f && Math.Abs(rise) <= 6f;
     public static bool RequiresPhysicalRecovery(bool rented,bool remoteReused) => rented||remoteReused;
     public static bool CanFaultGarage(string action,bool sessionMatches,bool ownGarage,bool hasCargo,bool arrived) =>
         action=="fullReceiver"&&sessionMatches&&ownGarage&&hasCargo&&arrived;
@@ -113,6 +163,21 @@ internal static class DistributionPolicy
         start < end ? hour >= start && hour < end : hour >= start || hour < end;
     public static int Target(int capacity, bool night, int dayPercent, int nightPercent) =>
         Math.Max(1, (int)Math.Ceiling(capacity * (night ? nightPercent : dayPercent) / 100.0));
+    public const int DefaultVanCapacity = 16;
+    public const int OrdinaryRefillPriority = 2;
+
+    public static int DayReliefTrigger(bool underground, int shortagePercent, int targetPercent) =>
+        underground ? Math.Min(targetPercent, Math.Max(30, shortagePercent)) : shortagePercent;
+
+    public static int DayRefillPriority(bool underground, int projectedStock, int capacity, int triggerPercent)
+    {
+        if (projectedStock == 0) return 0;
+        return underground && NeedsRelief(projectedStock, capacity, triggerPercent) ? 1 : OrdinaryRefillPriority;
+    }
+
+    public static int RefillLoadLimit(bool underground, bool night, int collectorCapacity) =>
+        underground && !night ? Math.Min(60, collectorCapacity) : collectorCapacity;
+
     public static bool ContinueRelief(int available, int capacity, int trigger, int target, bool active) =>
         active ? available < Target(capacity, false, target, target) : NeedsRelief(available, capacity, trigger);
     public static bool NeedsRelief(int available, int capacity, int percent) => available * 100L < capacity * (long)percent;
@@ -137,4 +202,31 @@ internal sealed class VanProgressWatchdog
     }
     public bool Expired(uint frame,bool owned,bool motionKnown,float speedSquared) =>
         Known && frame-Frame>65536 && DistributionPolicy.RetireTimedOutVan(owned,motionKnown,speedSquared);
+}
+
+
+internal enum PickupCompletion { Wait, Load, Release }
+
+internal sealed class LoadingDwell
+{
+    private uint? _started;
+    private float _x, _y, _z;
+
+    public void Observe(uint frame, bool atStreetStop, float x, float y, float z)
+    {
+        var dx = x - _x;
+        var dy = y - _y;
+        var dz = z - _z;
+        if (_started.HasValue && dx * dx + dy * dy + dz * dz >= 4f) _started = null;
+        if (atStreetStop && !_started.HasValue)
+        {
+            _started = frame;
+            _x = x;
+            _y = y;
+            _z = z;
+        }
+    }
+
+    public bool Expired(uint frame, uint limit, uint updateInterval) =>
+        _started.HasValue && unchecked(frame - _started.Value) >= limit - updateInterval;
 }

@@ -64,10 +64,11 @@ public partial class BikeshareProbeSystem
     {
         foreach (var station in _stations.Values)
             ProviderEvent("provider_session_ended", null, frame, "Session accounts ended on city load.", station);
-        _providerLeases.Clear(); _offerHistory.Clear(); _stations.Clear(); _fleets.Clear();_returnedLeaseBuffer.Clear();
+        ClearProviderLeases(); _offerHistory.Clear(); _stations.Clear(); _fleets.Clear();
         _parkingOccupancy.Clear(); _pickupGrid.Clear();_returnedGrid.Clear(250);_stationReturns.Clear();_offerWork.Reset();
         _providerScanTicks=0;_providerScanSamples=_providerActorCount=_providerParkedCount=0;_providerScanMaxMs=0;_returnScanTicks=0;_returnScanSamples=0;_returnScanMaxMs=0;_returnFullChecks=0;_returnFullChecksTotal=0;_returnLeasesTotal=0;
         _restoreOwnership = false; _legacyScanPending = true; _legacyStations.Clear(); _unresolvedLegacyBuildings.Clear();
+        ResetFareRouteComparisons();
         _lastProviderFrame = _lastProviderStatus = _lastStationRefresh = 0; _providerCursor = 0;
     }
     private void TickProvider(uint frame)
@@ -84,6 +85,7 @@ public partial class BikeshareProbeSystem
     private void TickProviderCore(uint frame)
     {
         _offerWork.Reset();
+        TickEconomy(frame);
         foreach (var lease in new List<ProviderLease>(_providerLeases.Values)) ObserveProviderLease(lease, frame);
         // Display/reuse location follows parked custody even when new lending is disabled.
         RebuildReturnedGrid();
@@ -99,18 +101,20 @@ public partial class BikeshareProbeSystem
         if (_lastStationRefresh == 0 || frame - _lastStationRefresh >= 1024)
         { RefreshStations(frame); _lastStationRefresh = frame; }
         _offerBudget.Reset(); _providerOfferBudgetLimited=false; _providerOfferMilliseconds=0;
-        if (_journal.Configuration.providerEnabled)
+        var fare = EffectiveFare();
+        if (_journal.Configuration.providerEnabled && CanStartFareRoute(fare))
         {
             RebuildPickupGrid();
             using var actors = _providerPedestrians.ToEntityArray(Allocator.Temp);
             _providerActorCount=actors.Length;
             // Budget only new-offer work, excluding inventory observation and grid construction.
             _offerBudget.Reset();
-            for (var checkedActors = 0; checkedActors < actors.Length && _offerWork.CanContinue && _offerBudget.TryActor() && _offerWork.TryActor(); checkedActors++)
+            for (var checkedActors = 0; checkedActors < actors.Length && CanStartFareRoute(fare) &&
+                _offerWork.CanContinue && _offerBudget.TryActor() && _offerWork.TryActor(); checkedActors++)
             {
                 _providerCursor %= actors.Length;
                 var actor = actors[_providerCursor++];
-                TryProviderOffer(actor, frame);
+                TryProviderOffer(actor, frame, fare);
             }
             _providerOfferBudgetLimited=!_offerBudget.CanContinue;
             _providerOfferMilliseconds=_offerBudget.ElapsedMilliseconds;
@@ -184,6 +188,9 @@ public partial class BikeshareProbeSystem
             }
             station.Pickups.AddRange(pair.Value); station.Ready = true;
         }
+        _isolatedStations.Clear();
+        foreach (var station in _stations.Values)
+            if (station.Ready && !Accessible(station)) _isolatedStations.Add(station);
     }
     private void AddPickup(Dictionary<Entity, List<ProviderPickup>> grouped, Entity lane, int capacity, bool garage)
     {
@@ -240,7 +247,7 @@ public partial class BikeshareProbeSystem
         return station != null;
     }
 
-    private bool TryProviderOffer(Entity actor, uint frame)
+    private bool TryProviderOffer(Entity actor, uint frame, int fare)
     {
         var resident = EntityManager.GetComponentData<Resident>(actor);
         var citizen = resident.m_Citizen;
@@ -249,6 +256,7 @@ public partial class BikeshareProbeSystem
             !EntityManager.HasComponent<TravelPurpose>(citizen) || !EntityManager.HasComponent<HouseholdMember>(citizen) ||
             EntityManager.HasComponent<Divert>(actor)) return false;
         if (EntityManager.GetComponentData<Citizen>(citizen).GetAge() == CitizenAge.Child) return false;
+        if (RequiresGroupTravel(actor)) return false;
         var household = EntityManager.GetComponentData<HouseholdMember>(citizen).m_Household;
         if (!Live(household) || !EntityManager.HasComponent<Household>(household)) return false;
         if (_fleets.HasBorrower(ProbeJournal.Key(citizen))) return false;
@@ -262,6 +270,7 @@ public partial class BikeshareProbeSystem
         var hasStation = ClosestPickup(position, out var station, out var parking);
         var returned = ClosestReturned(position);
         if (!hasStation && returned == null) return false;
+        if (!CanQuoteFare(household, fare)) return false;
         if (returned != null && (!hasStation || math.distancesq(position, EntityManager.GetComponentData<Transform>(returned.Bike).m_Position) <
             math.distancesq(position, parking.Position)))
         {
@@ -284,7 +293,7 @@ public partial class BikeshareProbeSystem
             !_offerBudget.TryBegin(lane)) return false;
         if (returned != null)
         {
-            if(!OfferReturned(returned, actor, citizen, home, destination, purpose, previous, owner, frame))return false;
+            if(!OfferReturned(returned, actor, citizen, home, destination, purpose, previous, owner, frame, fare, household))return false;
             _offerHistory.Record(actor,lane,destination,position.x,position.z,pickup.x,pickup.z,frame);
             return true;
         }
@@ -292,8 +301,9 @@ public partial class BikeshareProbeSystem
         var lease = new ProviderLease { Id = token, PlacementPending = !parking.Garage, NativeReplans = parking.Garage ? 1 : 0, Citizen = citizen, Actor = actor, Station = station,
             Provider = station.Building, PickupLane = lane, Home = home, Destination = destination, Purpose = purpose,
             PickupPosition = pickup, StartFrame = frame, PreviousOwner = previous,
+            FareQuote = fare, FareHousehold = fare > 0 ? household : Entity.Null,
             PreviousOwnerEnabled = EntityManager.IsComponentEnabled<BicycleOwner>(citizen) };
-        _providerLeases.Add(token, lease);
+        RegisterProviderLease(lease);
         _offerHistory.Record(actor,lane,destination,position.x,position.z,pickup.x,pickup.z,frame);
         try
         {
@@ -321,7 +331,7 @@ public partial class BikeshareProbeSystem
         {
             // Preserve a partially allocated bike's credit until the entity is actually gone.
             if (lease.Bike == Entity.Null || !EntityManager.Exists(lease.Bike))
-            { _fleets.Release(station.Fleet, token); _providerLeases.Remove(token); }
+            { _fleets.Release(station.Fleet, token); RemoveProviderLease(lease); }
             else BeginProviderReturn(lease, frame, "Allocation failed; reclaiming only the new shared bicycle.");
             throw;
         }
@@ -340,16 +350,34 @@ public partial class BikeshareProbeSystem
             EntityManager.GetComponentData<Resident>(lease.Actor).m_Citizen == lease.Citizen ? lease.Actor : Entity.Null;
     }
 
+    // Native followers board the leader's vehicle, including one-seat bicycles.
+    private bool RequiresGroupTravel(Entity actor) => actor != Entity.Null &&
+        (EntityManager.HasComponent<GroupMember>(actor) ||
+        (EntityManager.HasBuffer<GroupCreature>(actor) && EntityManager.GetBuffer<GroupCreature>(actor, true).Length != 0));
+
+    private void WithdrawUnusedOffer(ProviderLease lease, Entity actor, uint frame, string reason)
+    {
+        BeginProviderReturn(lease, frame, reason);
+        if (actor == Entity.Null || !EntityManager.HasComponent<PathOwner>(actor)) return;
+        var path = EntityManager.GetComponentData<PathOwner>(actor);
+        path.m_State |= PathFlags.Obsolete;
+        EntityManager.SetComponentData(actor, path);
+        lease.NativeReplans++;
+        ProviderEvent("provider_cleanup_replan", lease, frame, "Withdrawn offer removed from native route options.");
+    }
+
     private void ObserveProviderLease(ProviderLease lease, uint frame)
     {
         if (IsCustodyProbeHeld(lease) || lease.ServiceState != 0) return;
         if (!EntityManager.Exists(lease.Bike))
         {
+            // The provider's slower scan must not bypass the restore budget.
+            if (_returnSchedule.Restoring(lease.Id)) return;
             if (DistributionPolicy.RequiresPhysicalRecovery(lease.Rented,lease.ReusedFrom.Length>0)) { StrandNativeBike(lease, frame); return; }
             RestoreProviderBorrower(lease);
             _fleets.Release(lease.Station.Fleet, lease.Id);
             RemoveCustodian(lease);
-            _providerLeases.Remove(lease.Id);
+            RemoveProviderLease(lease);
             ProviderEvent("provider_released", lease, frame, "Native bike entity is gone; exactly one stock credit restored.");
             return;
         }
@@ -360,6 +388,8 @@ public partial class BikeshareProbeSystem
         {
             if (frame - lease.StartFrame > 2048)
             { BeginProviderReturn(lease, frame, "Surface placement timed out; reclaiming the unoffered bike."); return; }
+            if (RequiresGroupTravel(actor))
+            { BeginProviderReturn(lease, frame, "Group travel began before surface placement completed."); return; }
             if (EntityManager.HasComponent<FixParkingLocation>(lease.Bike)) return;
             var validBorrower = Live(lease.Citizen) && EntityManager.HasComponent<BicycleOwner>(lease.Citizen) &&
                 EntityManager.GetComponentData<BicycleOwner>(lease.Citizen).m_Bicycle == lease.Bike &&
@@ -386,7 +416,9 @@ public partial class BikeshareProbeSystem
         }
         var driving = Driving(actor, lease.Bike);
         var parked = EntityManager.HasComponent<ParkedCar>(lease.Bike);
-        var building = Live(lease.Citizen) && EntityManager.HasComponent<CurrentBuilding>(lease.Citizen) ?
+        var citizenLive = Live(lease.Citizen);
+        if (lease.Rented && !driving && parked && citizenLive) RefreshRentalHome(lease);
+        var building = citizenLive && EntityManager.HasComponent<CurrentBuilding>(lease.Citizen) ?
             EntityManager.GetComponentData<CurrentBuilding>(lease.Citizen).m_CurrentBuilding : Entity.Null;
         if (lease.Rented && !driving && parked && building != Entity.Null && building == lease.Home &&
             EntityManager.HasComponent<PersonalCar>(lease.Bike))
@@ -408,18 +440,10 @@ public partial class BikeshareProbeSystem
                 BeginProviderReturn(lease, frame, "Unused offer no longer held by its borrower.");
             return;
         }
-        if (!lease.Rented && parked && (frame - lease.StartFrame > _journal.Configuration.providerOfferTimeout ||
+        if (!lease.Rented && !driving && parked && (frame - lease.StartFrame > _journal.Configuration.providerOfferTimeout ||
             (actor == Entity.Null && building != Entity.Null)))
         {
-            BeginProviderReturn(lease, frame, "Unused offer expired or borrower arrived without collecting it.");
-            if (actor != Entity.Null && EntityManager.HasComponent<PathOwner>(actor))
-            {
-                var expiredPath = EntityManager.GetComponentData<PathOwner>(actor);
-                expiredPath.m_State |= PathFlags.Obsolete;
-                EntityManager.SetComponentData(actor, expiredPath);
-                lease.NativeReplans++;
-                ProviderEvent("provider_cleanup_replan", lease, frame, "Withdrawn offer removed from native route options.");
-            }
+            WithdrawUnusedOffer(lease, actor, frame, "Unused offer expired or borrower arrived without collecting it.");
             return;
         }
         var position = EntityManager.GetComponentData<Transform>(lease.Bike).m_Position;
@@ -429,7 +453,8 @@ public partial class BikeshareProbeSystem
             lease.RideStart = position;
             lease.BoardFrame = frame;
             lease.Station.Inventory.MarkRented(lease.Id);
-            ProviderEvent("provider_pickup", lease, frame, "Physical boarding observed through the citizen's native vehicle link.");
+            SettleRentalFare(lease);
+            ProviderEvent("provider_pickup", lease, frame, $"Physical boarding observed. Fare quoted: {lease.FareQuote}. Fare received: {lease.FarePayment}.");
         }
         if (driving && lease.Rented && !lease.MovementObserved && frame > lease.BoardFrame && math.distance(position, lease.RideStart) >= 10)
         {

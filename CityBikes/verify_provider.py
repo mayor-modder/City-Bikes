@@ -8,6 +8,7 @@ from datetime import datetime
 
 RECEIPT_STATES = {
     'delivery': (5,),
+    'retired': (5,),
     'auto_return': (4,),
     'missing': (0, 1, 2, 3, 4),
     'missing_held': (0, 1, 2, 3),
@@ -118,12 +119,18 @@ def verify(rows, require_reuse=False, require_collection=False, exclude_changed_
                 return fail('Ledger receipt refers to a missing loan.')
             if lease['ledgerState'] not in RECEIPT_STATES.get(action, ()):
                 return fail('Receipt action does not match the recorded ledger state.')
-            if lease.get('stationStock') and action != 'delivery':
-                return fail('Donor cargo requires a delivery receipt.')
+            if lease.get('stationStock') and action not in ('delivery', 'retired'):
+                return fail('Donor cargo requires a delivery or retirement receipt.')
             if (action == 'orphan' and (row.get('bikeExists') is not True or row.get('parked') is not True)
                     or action != 'orphan' and row.get('bikeExists') is not False):
                 return fail('Native bicycle state does not match the ledger receipt.')
-            if action in ('delivery', 'auto_return', 'missing'):
+            if action == 'retired':
+                if row.get('destinationEpoch') or pool['fleetSize'] < 1:
+                    return fail('Lost cargo must leave its source fleet without a refund.')
+                del pool['leases'][token]
+                pool['fleetSize'] -= 1
+                active_bikes.pop((row['run'], lease['identity'][1]), None)
+            elif action in ('delivery', 'auto_return', 'missing'):
                 destination_key = (row['run'], row.get('destinationEpoch'))
                 destination = pools.get(destination_key)
                 if destination is None or destination['frame'] > frame:

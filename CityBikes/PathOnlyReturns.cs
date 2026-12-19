@@ -41,7 +41,7 @@ public partial class BikeshareProbeSystem
             var receipt=new DistributionTour{Id="",SourceEpoch=lease.Station.Fleet.Epoch,DestinationEpoch=lease.Station.Fleet.Epoch};
             ServiceEvent("path_return_ready",receipt,lease,"Native removal observed; existing held credit will return only to its supplying station");
             if(!_fleets.CompletePathReturn(lease.Station.Fleet,lease.Id,false,true))return true;
-            RemoveCustodian(lease);_providerLeases.Remove(lease.Id);
+            RemoveCustodian(lease);RemoveProviderLease(lease);
             WriteProviderReceipt(lease, "auto_return", lease.Station);
             WriteProviderLedger(lease.Station, frame, "provider_ledger_checkpoint");
             ServiceEvent("path_return_completed",receipt,lease,"Exactly one existing credit restored after native deletion; no collection vehicle");

@@ -12,6 +12,7 @@ internal sealed class ProviderStation
     public readonly List<ProviderPickup> Pickups = new List<ProviderPickup>();
     public bool Ready;
     public bool LegacyQuarantined;
+    public int LocalParkingHolds;
     public ProviderInventory Inventory => Fleet.Inventory;
 }
 

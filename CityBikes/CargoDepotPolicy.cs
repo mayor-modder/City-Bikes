@@ -8,6 +8,31 @@ internal static class CargoDepotPolicy
 {
     internal const uint RouteEstimateLifetime = 16384;
 
+    // Twelve planning intervals followed by four open intervals. Never hold a
+    // shortage, a real reservation, or a stale estimate against a station.
+    internal static bool MayUseDock(int free, int priority, int stored, int capacity, uint frame, uint plannedAt, uint firstPlan = 0) =>
+        free > 0 && (free > priority || stored * 2 < capacity || frame - plannedAt >= 1024 ||
+            (frame - firstPlan) % 8192 >= 6144);
+
+    // A full station can hold a future opening only if no usable dock is
+    // currently free. Among equal batches prefer the nearer handoff.
+    internal static bool PreferDock(int batch, float distanceSquared, int bestBatch, float bestDistanceSquared) =>
+        batch > bestBatch || batch == bestBatch && distanceSquared < bestDistanceSquared;
+
+    internal static bool TryUseVan(DistributionTour tour, int cargo, int vanCapacity)
+    {
+        if (!tour.Heavy || cargo <= 0 || cargo > vanCapacity || tour.State != 3) return false;
+        tour.Heavy = false;
+        tour.Capacity = vanCapacity;
+        tour.DeliveryReceivers.Reset();
+        tour.SearchingWiderDelivery = false;
+        tour.PendingDepotEpoch = "";
+        return true;
+    }
+
+    internal static bool CanTryDepot(DistributionTour tour, string epoch, uint frame) =>
+        epoch != tour.FailedRecoveryDepot || frame - tour.FailedRecoveryAt >= RouteEstimateLifetime;
+
     internal static T? FindRecoveryDepot<T>(List<T> ranked, DistributionTour tour, uint frame,
         Func<T,string> epoch, Func<T,RecoveryDepotResult> prepare) where T : class
     {
@@ -46,7 +71,7 @@ internal static class CargoDepotPolicy
             !Finite(position.x)||!Finite(position.y)||!Finite(position.z))return false;
         tour.RecoveryPosition=position;tour.RecoveryPositionKnown=true;
         tour.State=3;tour.DeliveryPending=false;tour.PickupPlanning=false;tour.RetryAt=frame+4096;
-        tour.Reason="Cargo parked at depot; waiting for a whole-load receiver";
+        tour.Reason="Cargo parked at depot, waiting for a free dock";
         return true;
     }
     private static bool Finite(float value)=>!float.IsNaN(value)&&!float.IsInfinity(value);

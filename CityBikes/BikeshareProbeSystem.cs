@@ -65,8 +65,10 @@ public partial class BikeshareProbeSystem : GameSystemBase
         ResetCustodyProbe(_lastFrame);
         ResetCollectionProbe();
         ResetDistribution();
+        ResetEconomy();
         ResetProviderSession(_lastFrame);
         ResetCustodianCleanup();
+        ResetStopCleanup();
         _witnesses.Clear();
         _rejections.Clear();
         _observedExits = _retiredWitnesses = 0;
@@ -91,9 +93,12 @@ public partial class BikeshareProbeSystem : GameSystemBase
             ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
         _garages = GetEntityQuery(ComponentType.ReadOnly<GarageLane>(), ComponentType.ReadOnly<ConnectionLane>(),
             ComponentType.ReadOnly<Curve>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
+        _parkingParameters = GetEntityQuery(ComponentType.ReadOnly<ParkingParametersData>());
         _journal = new ProbeJournal();
         InitializeProviderQuery();
+        InitializeEconomy();
         InitializeCustodianCleanup();
+        InitializeStopCleanup();
         InitializeCustodyProbe();
     }
 
@@ -117,22 +122,25 @@ public partial class BikeshareProbeSystem : GameSystemBase
             RestoreSavedOwnership();
             CaptureProviderBaseline(frame);
             TickCustodianCleanup(frame);
+            TickStopCleanup(frame);
             TickReturnedService(frame);
             if ((frame & 15) != 0) return;
             ReadDistribution();
             if (_journal.Configuration.providerEnabled || _providerLeases.Count > 0 || _tours.Count > 0)
             {
                 if (_case != null) { _journal.Status("Finish the single-case probe before enabling the provider."); return; }
-                Dependency.Complete();
-                EntityManager.CompleteAllTrackedJobs();
                 if (frame - _lastProviderFrame >= 64)
                 {
+                    Dependency.Complete();
+                    EntityManager.CompleteAllTrackedJobs();
                     _lastProviderFrame = frame;
                     TickProvider(frame);
                     TickDistributionSafely(frame);
                 }
                 return;
             }
+            if ((_stations.Count > 0 || _economy.Open.Month >= 0) && (frame & 63) == 0)
+                TickEconomy(frame);
             if (!CityBikesDiagnostics.DevelopmentBuild) return;
             if (!_journal.Configuration.armed && _case == null)
             {

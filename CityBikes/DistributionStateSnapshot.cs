@@ -23,7 +23,10 @@ internal sealed class ServiceStateSnapshot
 {
     public string session="", time="";
     public uint frame;
-    public long pendingPathUpdateDeferrals;
+    public string returnScan = "";
+    public int withdrawnOffers, missingRentals, missingRentalsDetected, missingRentalsWaiting, missingOffers, otherRecoveries;
+    public int localParkingHolds;
+    public long pendingPathUpdateDeferrals, busyPickupChecks;
     public double providerMeanMs,providerMaxMs,returnMeanMs,returnMaxMs,returnAverageFullChecks,returnAverageLeases;
     public int returnSamples,returnFullChecks;
     public int providerOfferAttempts;
@@ -32,6 +35,9 @@ internal sealed class ServiceStateSnapshot
     public int providerSamples,providerCandidates,providerReturnedChecks,providerPickupChecks,providerPedestrians,providerParked;
     public bool lending, truncated;
     public long custodiansExamined, custodiansReclaimed, custodiansDeferred;
+    public long loadingReclaimed, recoveryReclaimed, areaReclaimed, estimateReclaimed, markerDeferred;
+    public int orphanCollectionAreas, orphanRouteEstimates;
+    public int markerChecksLeft, restoringLosses;
     public int fleet, stored, offered, rented, returned, held, cargo, cleanup, custodians, orphanCustodians, orphanVans, orphanRecoveryPoints, orphanLoadingPoints, uncontrolledVans;
     public ServiceStationSnapshot[] stations=Array.Empty<ServiceStationSnapshot>();
     public ServiceAssetSnapshot[] assets=Array.Empty<ServiceAssetSnapshot>();
@@ -43,11 +49,12 @@ internal sealed class ServiceStateSnapshot
 internal sealed class ServiceStationSnapshot
 {
     public string account="", building="", prefab="";
-    public int capacity, fleet, stored, offered, rented, returned, held, cargo, cleanup, inbound;
+    public int capacity, fleet, stored, offered, dockOffers, rented, returned, held, cargo, cleanup, inbound;
     public int availableHere;
     public bool ready, road, legacy,hasGarage;
     public int nativeCapacity,nativeParked,indoorCapacity,indoorParked,publicCapacity,publicParked,protectedGarages;
-    public float x,y,z,accessDistance,roadWidth;
+    public string loadingAccess="";
+    public float x,y,z,accessDistance,roadWidth,loadingWalk;
 }
 [Serializable]
 internal sealed class ServiceAssetSnapshot
@@ -72,9 +79,12 @@ internal sealed class ServiceTourSnapshot
 {
     public string id="",source="",destination="",recovery="",reason="";
     public string[] loans=Array.Empty<string>();
-    public int state,index,retries,capacity;
+    public int state,index,retries,capacity,cargo;
     public bool heavy;
     public bool recoveryKnown;
+    public uint blockedFrames;
+    public int recoveryFailures;
+    public bool recoverySuspended;
     public float recoveryX,recoveryY,recoveryZ;
 }
 [Serializable]
@@ -97,8 +107,15 @@ public partial class BikeshareProbeSystem
             var inventories=_stations.Values.Select(s=>s.Inventory).ToArray();
             var state=new ServiceStateSnapshot
             {
+                returnScan="optimized",
+                withdrawnOffers=_withdrawnOffers,missingRentals=_missingRentals,
+                missingRentalsDetected=_missingRentalsDetected,
+                missingRentalsWaiting=_providerLeases.Values.Count(l => l.ServiceState == 6 && l.RecoveryKind == "activeRental"),
+                localParkingHolds=_providerLeases.Values.Count(IsLocalParkingHold),
+                missingOffers=_missingOffers,otherRecoveries=_otherRecoveries,
                 session=_distributionSession,frame=_simulation.frameIndex,
                 pendingPathUpdateDeferrals=World.GetOrCreateSystemManaged<DistributionVanSystem>().DeferredPendingUpdates,
+                busyPickupChecks=World.GetOrCreateSystemManaged<DistributionVanSystem>().BusyPickupChecks,
                 time=World.GetOrCreateSystemManaged<Game.Simulation.TimeSystem>().GetCurrentDateTime().ToString("yyyy-MM-dd HH:mm:ss"),
                 lending=_journal.Configuration.providerEnabled,truncated=_providerLeases.Count>512,
                 returnMeanMs=_returnScanSamples>0?_returnScanTicks*1000.0/System.Diagnostics.Stopwatch.Frequency/_returnScanSamples:0,
@@ -114,7 +131,7 @@ public partial class BikeshareProbeSystem
                 cargo=inventories.Sum(i=>i.Cargo),cleanup=inventories.Sum(i=>i.CleanupPending),
                 stations=_stations.Values.Select(s=>
                 {
-                    World.GetOrCreateSystemManaged<DistributionVanSystem>().StationRoadAccess(s.Building,out var accessDistance,out var roadWidth);
+                    var access = World.GetOrCreateSystemManaged<DistributionVanSystem>().StationRoadAccess(s.Building,out var accessDistance,out var roadWidth,out var walk);
                     var laneCount=0;var nativeCapacity=0;var nativeParked=0;var fee=0;
                     if(Live(s.Building))VehicleUtils.GetParkingData(this,s.Building,ref laneCount,ref nativeCapacity,ref nativeParked,ref fee);
                     var parking=StationParking(s.Building);
@@ -124,9 +141,9 @@ public partial class BikeshareProbeSystem
                     indoorCapacity=parking.IndoorCapacity,indoorParked=parking.IndoorParked,publicCapacity=parking.PublicCapacity,publicParked=parking.PublicParked,
                     protectedGarages=s.Pickups.Count(p=>p.Garage&&_garageProtected.Contains(p.Lane)),
                     hasGarage=s.Pickups.Any(p=>p.Garage),nativeCapacity=nativeCapacity,nativeParked=nativeParked,
-                    x=position.x,y=position.y,z=position.z,accessDistance=accessDistance,roadWidth=roadWidth,
+                    x=position.x,y=position.y,z=position.z,accessDistance=accessDistance,roadWidth=roadWidth,loadingAccess=access,loadingWalk=walk,
                     account=s.Fleet.Epoch,building=ProbeJournal.Key(s.Building),prefab=s.Prefab,capacity=s.Inventory.Capacity,
-                    fleet=s.Inventory.FleetSize,stored=s.Inventory.Stored,offered=s.Inventory.Offered,rented=s.Inventory.Rented,
+                    fleet=s.Inventory.FleetSize,stored=s.Inventory.Stored,offered=s.Inventory.Offered,dockOffers=s.Inventory.DockOffers,rented=s.Inventory.Rented,
                     returned=s.Inventory.Idle,held=s.Inventory.Held,cargo=s.Inventory.Cargo,cleanup=s.Inventory.CleanupPending,
                     inbound=s.Inventory.Inbound,ready=s.Ready,road=Accessible(s),legacy=s.LegacyQuarantined
                     ,availableHere=AvailableAt(s)
@@ -135,11 +152,12 @@ public partial class BikeshareProbeSystem
                 assets=_providerLeases.Values.Take(512).Select(AssetSnapshot).ToArray(),
                 vehicles=ServiceVehicles(),
                 tours=_tours.Values.Select(t=>new ServiceTourSnapshot {id=t.Id,source=t.SourceEpoch,destination=t.DestinationEpoch,
-                    recovery=ProbeJournal.Key(t.Recovery),reason=t.Reason,loans=t.Assets.ToArray(),state=t.State,index=t.Index,retries=t.Retries,capacity=t.Capacity,heavy=t.Heavy,
+                    recovery=ProbeJournal.Key(t.Recovery),reason=t.Reason,cargo=Cargo(t).Count,loans=t.Assets.ToArray(),state=t.State,index=t.Index,retries=t.Retries,capacity=t.Capacity,heavy=t.Heavy,
+                    blockedFrames=t.Progress.Age(_simulation.frameIndex),recoveryFailures=t.Progress.failures,recoverySuspended=t.Progress.Suspended,
                     recoveryKnown=t.RecoveryPositionKnown,recoveryX=t.RecoveryPosition.x,recoveryY=t.RecoveryPosition.y,recoveryZ=t.RecoveryPosition.z}).ToArray(),
                 trips=World.GetOrCreateSystemManaged<DistributionVanSystem>().Trips.Select(t=>
                 {
-                    var p=Live(t.Van)?Position(t.Van):t.LastPosition;
+                    if (!TryServicePosition(t.Van, out var p)) p = t.LastPosition;
                     return new ServiceTripSnapshot {id=t.Id,van=ProbeJournal.Key(t.Van),trailer=ProbeJournal.Key(t.Trailer),heavy=t.Heavy,target=ProbeJournal.Key(t.Target),
                         endpoint=ProbeJournal.Key(t.EndpointLane),error=t.Error,state=t.State,distance=t.Distance,x=p.x,y=p.y,z=p.z,
                         progressKnown=t.Progress.Known,progressFrame=t.Progress.Frame,
@@ -152,19 +170,18 @@ public partial class BikeshareProbeSystem
             state.custodiansExamined = _keepersExamined;
             state.custodiansReclaimed = _keepersReclaimed;
             state.custodiansDeferred = _keepersDeferred;
-            using(var query=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<CityBikesRecoveryPoint>(),ComponentType.Exclude<Deleted>()))
-            using(var markers=query.ToEntityArray(Allocator.Temp))
-            {
-                var referenced=new System.Collections.Generic.HashSet<Entity>(_tours.Values.Select(t=>t.Recovery));
-                foreach(var lease in _providerLeases.Values.Where(l=>l.NativeRecoveryPickup))referenced.Add(lease.Custodian);
-                foreach(var marker in markers)if(!referenced.Contains(marker))state.orphanRecoveryPoints++;
-            }
-            using(var query=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<CityBikesLoadingPoint>(),ComponentType.Exclude<Deleted>()))
-            using(var markers=query.ToEntityArray(Allocator.Temp))
-            {
-                var references=new System.Collections.Generic.HashSet<Entity>(World.GetOrCreateSystemManaged<DistributionVanSystem>().Trips.Select(t=>t.LoadingPoint));
-                foreach(var marker in markers)if(!references.Contains(marker))state.orphanLoadingPoints++;
-            }
+            ProtectStopMarkers();
+            state.orphanRecoveryPoints = UnclaimedMarkers(_recoveryMarkers);
+            state.orphanLoadingPoints = UnclaimedMarkers(_loadingMarkers);
+            state.orphanCollectionAreas = UnclaimedMarkers(_areaMarkers);
+            state.orphanRouteEstimates = UnclaimedMarkers(_costMarkers);
+            state.areaReclaimed = _areaReclaimed;
+            state.estimateReclaimed = _costReclaimed;
+            state.loadingReclaimed = _loadingReclaimed;
+            state.recoveryReclaimed = _recoveryReclaimed;
+            state.markerDeferred = _markerDeferred;
+            state.markerChecksLeft = _markerSweep.Remaining;
+            state.restoringLosses = _returnSchedule.RestoringCount;
             var vans=new System.Collections.Generic.HashSet<string>(state.trips.Select(t=>t.van));
             state.orphanVans=state.vehicles.Count(v=>v.owned&&!vans.Contains(v.entity));
             var probeVan=ProbeJournal.Key(World.GetOrCreateSystemManaged<VanProbeSystem>().Van);
@@ -178,11 +195,18 @@ public partial class BikeshareProbeSystem
     {
         using var query=EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Car>(),ComponentType.ReadOnly<PrefabRef>(),ComponentType.ReadOnly<Transform>(),ComponentType.Exclude<Game.Tools.Temp>());
         using var entities=query.ToEntityArray(Allocator.Temp);
-        var prefabs=World.GetOrCreateSystemManaged<PrefabSystem>();
+        var collectors = new System.Collections.Generic.Dictionary<Entity, PrefabBase?>();
         var result=new System.Collections.Generic.List<ServiceVehicleSnapshot>();
         foreach(var entity in entities)
         {
-            if(!Live(entity)||!IsCollectorPrefab(prefabs.GetPrefab<PrefabBase>(EntityManager.GetComponentData<PrefabRef>(entity)).name))continue;
+            if (!Live(entity)) continue;
+            var reference = EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab;
+            if (!collectors.TryGetValue(reference, out var prefab))
+            {
+                prefab = TryResolveProviderPrefab(entity, out var candidate) && IsCollectorPrefab(candidate.name) ? candidate : null;
+                collectors[reference] = prefab;
+            }
+            if (prefab == null) continue;
             var p=Position(entity);
             var row=new ServiceVehicleSnapshot {entity=ProbeJournal.Key(entity),owned=EntityManager.HasComponent<CityBikesVan>(entity),
                 x=p.x,y=p.y,z=p.z,unspawned=EntityManager.HasComponent<Unspawned>(entity),tripSource=EntityManager.HasComponent<TripSource>(entity)};
@@ -197,7 +221,7 @@ public partial class BikeshareProbeSystem
                 var prefabEntity=EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab;
                 using(var types=EntityManager.GetComponentTypes(prefabEntity,Allocator.Temp))foreach(var type in types)names.Add(type.GetManagedType().FullName);
                 row.prefabComponents=string.Join(",",names);
-                row.managedComponents=string.Join(",",prefabs.GetPrefab<PrefabBase>(EntityManager.GetComponentData<PrefabRef>(entity)).components.Select(c=>c.GetType().FullName));
+                row.managedComponents=string.Join(",",prefab.components.Select(c=>c.GetType().FullName));
             }
             if(EntityManager.HasComponent<CarCurrentLane>(entity)) {var lane=EntityManager.GetComponentData<CarCurrentLane>(entity);row.lane=ProbeJournal.Key(lane.m_Lane);row.flags=lane.m_LaneFlags.ToString();}
             if(EntityManager.HasComponent<PathOwner>(entity))row.path=EntityManager.GetComponentData<PathOwner>(entity).m_State.ToString();

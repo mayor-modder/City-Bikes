@@ -9,7 +9,10 @@ def _identified(value):
 
 def _native_arrived(row):
     distance = row.get("endpointDistance")
-    return row.get("pathEnd") is True and type(distance) in (int, float) and 0 <= distance <= 30
+    # Historical captures recorded a looser target distance. Captures with
+    # station access evidence must reach the actual planned lane endpoint.
+    limit = 3 if "stationAccess" in row or "cargoAccess" in row else 30
+    return row.get("pathEnd") is True and type(distance) in (int, float) and 0 <= distance <= limit
 
 def _capture_records(marker, field, identifiers):
     items = marker.get(field, [])
@@ -37,8 +40,12 @@ def _capture_baseline(marker):
     cargo = _capture_records(marker, "inheritedCargo", ("asset", "tour", "loan", "source"))
     loading = _capture_records(marker, "pendingLoads", ("asset", "tour", "loan", "source", "van"))
     stranded = _capture_records(marker, "strandedBikes", ("asset", "loan", "recoveryMarker"))
+    holds = _capture_records(marker, "parkingHolds", ("asset", "loan", "source"))
+    parking = _capture_records(marker, "pendingParking", ("asset", "loan", "source"))
+    if any(type(item.get("garage")) is not bool for item in parking.values()):
+        raise ValueError("invalid parking stage")
     assets, loans = set(), set()
-    for item in (*cargo.values(), *loading.values(), *stranded.values()):
+    for item in (*cargo.values(), *loading.values(), *stranded.values(), *holds.values(), *parking.values()):
         if item["asset"] in assets or item["loan"] in loans:
             raise ValueError("duplicate inherited asset or loan")
         assets.add(item["asset"])
@@ -49,7 +56,7 @@ def _capture_baseline(marker):
     for item in loading.values():
         if item["stationStock"] or tours[item["tour"]]["van"] != item["van"]:
             raise ValueError("pending removal must match its physical bike and collector")
-    return tours, cargo, loading, stranded
+    return tours, cargo, loading, stranded, holds, parking
 
 
 def verify_refunds(service_rows, provider_rows, restored=None):
@@ -66,6 +73,7 @@ def verify_refunds(service_rows, provider_rows, restored=None):
 def verify(rows, required_completed=1, minimum_bulk=1, restored=None):
     errors, loads, delivered, ready, loading, tour_vans = [], {}, set(), {}, {}, {}
     loaded_loans = set()
+    retired, partial_stops, all_receivers = set(), set(), {}
     pending_cargo, closed_tours = {}, {}
     inherited_tours = set()
     inherited_cargo_count = 0
@@ -74,6 +82,11 @@ def verify(rows, required_completed=1, minimum_bulk=1, restored=None):
     detached_tours = set()
     recovery_pending, stranded = {}, {}
     missing_ready, reconciled_missing = {}, set()
+    recovery_kinds, rental_losses = {}, {}
+    guarded, guarded_returns, guarded_losses, guarded_failures = {}, set(), set(), set()
+    parking_requests = {}
+    parking_holds, parking_assets, parking_released = {}, set(), set()
+    interrupted = reparked = failed_parking = garage_parking = 0
     path_ready, path_returns = {}, set()
     if restored is not None and rows and restored.get("session")==rows[0].get("session"):
         for a in restored.get("assets",[]):
@@ -105,7 +118,7 @@ def verify(rows, required_completed=1, minimum_bulk=1, restored=None):
                 fail("capture start must precede the session's observations")
                 continue
             try:
-                tours, cargo, pending_loads, stranded_bikes = _capture_baseline(row)
+                tours, cargo, pending_loads, stranded_bikes, holds, parking = _capture_baseline(row)
             except ValueError as error:
                 fail(str(error))
                 continue
@@ -124,7 +137,17 @@ def verify(rows, required_completed=1, minimum_bulk=1, restored=None):
             inherited_cargo_count = len(cargo)
             loading.update(pending_loads)
             stranded.update(stranded_bikes)
+            for item in holds.values():
+                parking_holds[item["loan"]] = (item["asset"], item["source"], row.get("frame", 0))
+                parking_assets.add(item["asset"])
+            for item in parking.values():
+                parking_requests[item["loan"]] = (item["asset"], row.get("frame", 0), item["garage"])
             continue
+        if name == "service_restored" and capture_format:
+            if row.get("tours") != len(inherited_tours):
+                fail("restored tour count does not match the capture's starting manifest")
+            if row.get("cargo") != inherited_cargo_count:
+                fail("restored cargo count does not match the capture's starting manifest")
         if name == "journal_interrupted":
             fail("this session has a gap in its recorded distribution evidence")
             continue
@@ -135,11 +158,12 @@ def verify(rows, required_completed=1, minimum_bulk=1, restored=None):
         elif sum(counts) != row.get("fleet"):
             fail("inventory states do not partition the finite fleet")
         fleet = row.get("fleet")
-        if last_fleet is not None and fleet != last_fleet and name not in ("fleet_created", "fleet_funded", "fleet_retired"):
+        if last_fleet is not None and fleet != last_fleet and name not in ("fleet_created", "fleet_funded", "fleet_retired", "cargo_retired"):
             fail("network allocation changed without explicit fleet creation/funding/retirement")
         last_fleet = fleet
         if name in ("tour_dispatched", "loading_started", "bike_loaded", "delivery_ready", "bike_delivered",
-                    "recovery_dispatched", "cargo_recovered", "tour_topped_up", "tour_completed"):
+                    "recovery_dispatched", "cargo_recovered", "tour_topped_up", "tour_completed",
+                    "cargo_retirement_ready", "cargo_retired", "delivery_remainder"):
             if _identified(tour) and tour in closed_tours:
                 fail("cargo or completion event recorded after tour completion")
                 continue
@@ -161,14 +185,55 @@ def verify(rows, required_completed=1, minimum_bulk=1, restored=None):
             if name in ("tour_dispatched", "tour_topped_up"):
                 if not 0 <= row.get("plannedMetres", -1) <= row.get("tripBudgetMetres", -2):
                     fail("planned collection exceeds the complete trip budget")
-            if name == "delivery_ready" and not 0 < row.get("tourCargo", 0) <= row.get("receivingSlots", -1):
+            if name == "delivery_ready" and "deliveryUnits" not in row and not 0 < row.get("tourCargo", 0) <= row.get("receivingSlots", -1):
                 fail("delivery started without space for the whole cargo")
             if name == "delivery_commit_failed":
                 commit_exceptions.add(tour)
             if name == "bike_delivered":
                 delivery_stations.setdefault(tour, set()).add(row.get("destination"))
-                if len(delivery_stations[tour]) > 1 and tour not in commit_exceptions:
+                if "deliveryUnits" not in row and len(delivery_stations[tour]) > 1 and tour not in commit_exceptions:
                     fail("local cargo was split across receiving stations without a transfer exception")
+
+        if name in ("cargo_retirement_ready", "cargo_retired"):
+            load = loads.get(asset)
+            if (load is None or asset in retired or asset in delivered or asset not in pending_cargo.get(tour, ()) or
+                    any(row.get(k) != load.get(k) for k in ("tour", "loan", "source", "stationStock"))):
+                fail("retirement requires the original, outstanding cargo credit")
+                continue
+            if (tour not in detached_tours or tour in recovery_pending or row.get("van") != "0:0" or
+                    row.get("bikeExists") is not False or row.get("destination") or row.get("deliveryUnits") != 0 or
+                    type(row.get("blockedFrames")) is not int or row["blockedFrames"] < 262144 or
+                    any(intent.get("tour") == tour for intent in loading.values())):
+                fail("retirement requires detached cargo without a safe pickup for a full game day")
+            if name == "cargo_retirement_ready":
+                if row.get("tourCargo") != len(pending_cargo[tour]):
+                    fail("retirement manifest does not match outstanding cargo")
+                if index + 1 >= len(rows) or rows[index + 1].get("eventName") != "cargo_retired":
+                    fail("retirement lacks a matching commit")
+            else:
+                before = rows[index - 1] if index else {}
+                stable = ("tour", "asset", "loan", "source", "stationStock", "frame", "blockedFrames",
+                          "stored", "sourceStored", "offered", "rented", "idle", "held", "inbound", "cleanup")
+                if (before.get("eventName") != "cargo_retirement_ready" or
+                        any(row.get(k) != before.get(k) for k in stable) or
+                        any(type(before.get(k)) is not int or before[k] < 1 or row.get(k) != before[k] - 1
+                            for k in ("fleet", "sourceFleet", "cargo", "tourCargo"))):
+                    fail("retirement must remove exactly one credit without a refund")
+                retired.add(asset)
+                pending_cargo[tour].discard(asset)
+                if not pending_cargo[tour]:
+                    closed_tours[tour] = False
+            continue
+
+        if name == "delivery_remainder":
+            before = rows[index - 1] if index else {}
+            if (before.get("eventName") != "bike_delivered" or before.get("deliveryUnits") != 0 or
+                    any(before.get(k) != row.get(k) for k in ("tour", "frame", "van", "target", "destination",
+                        "tourCargo", "deliveryUnits", "fleet", "stored", "cargo")) or
+                    not pending_cargo.get(tour) or row.get("tourCargo") != len(pending_cargo[tour])):
+                fail("remaining cargo must stay aboard after the reserved batch is unloaded")
+            else:
+                partial_stops.add(tour)
 
         if name == "path_return_ready":
             loan=row.get("loan", "")
@@ -187,6 +252,87 @@ def verify(rows, required_completed=1, minimum_bulk=1, restored=None):
                         fail("automatic return must restore one reserved home credit after deletion")
             path_returns.add(loan)
 
+        if name in ("parking_stock_held", "parking_stock_released"):
+            loan, source, frame = row.get("loan"), row.get("source"), row.get("frame", 0)
+            if (not all(_identified(k) for k in (loan, source, asset)) or row.get("assetState") != 6
+                    or row.get("stationStock") is not True or row.get("bikeExists") is not False
+                    or row.get("nativeRecovery") or tour or row.get("van") != "0:0"):
+                fail("local parking hold requires existing station stock with no bike or collector")
+            if name == "parking_stock_held":
+                if loan in parking_released or loan in parking_holds or asset in parking_assets:
+                    fail("duplicate local parking hold")
+                parking_holds[loan] = (asset, source, frame)
+                parking_assets.add(asset)
+            else:
+                before = parking_holds.pop(loan, None)
+                if not before or before[:2] != (asset, source) or before[2] > frame:
+                    fail("parking release lacks the same held credit at the same station")
+                parking_released.add(loan)
+        # Departure protection changes only the keeper. The same active
+        # loan still needs either native parking or a completed correction.
+        loan = row.get("loan", "")
+        if name == "rental_departure_protected":
+            if (not _identified(loan) or not _identified(asset) or row.get("bikeExists") is not True
+                    or row.get("stationStock") or row.get("assetState") != 0 or row.get("rented", 0) < 1
+                    or loan in guarded or loan in rental_losses or loan in reconciled_missing):
+                fail("departure protection requires a unique, active bicycle rental")
+            else:
+                guarded[loan] = (asset, row.get("frame", 0))
+        if guarded and _identified(loan) and loan in guarded and name in (
+                "rental_parking_requested", "rental_garage_requested", "rental_reparked", "rental_parking_failed",
+                "rental_missing", "orphan_returned", "rental_returned"):
+            original, start = guarded[loan]
+            if (original != asset or row.get("frame", 0) < start or loan in guarded_returns
+                    or loan in guarded_losses or name == "rental_returned"):
+                fail("protected rental changed identity, order or outcome")
+            if name == "rental_parking_failed":
+                guarded_failures.add(loan)
+            elif name == "rental_missing":
+                guarded_losses.add(loan)
+            elif name == "orphan_returned":
+                if (loan in parking_requests or loan in guarded_failures or row.get("bikeExists") is not True
+                        or row.get("stationStock") or row.get("assetState") != 1 or row.get("idle", 0) < 1):
+                    fail("protected departure returned before empty parking was confirmed")
+                guarded_returns.add(loan)
+
+        if name in ("rental_parking_requested", "rental_garage_requested", "rental_reparked", "rental_parking_failed"):
+            loan = row.get("loan", "")
+            if (not _identified(loan) or not _identified(asset) or row.get("bikeExists") is not True
+                    or row.get("stationStock") or row.get("assetState") != 0 or row.get("rented", 0) < 1
+                    or loan in rental_losses or loan in reconciled_missing):
+                fail("interrupted parking requires a live, active rental")
+            if name == "rental_parking_requested":
+                if loan in parking_requests:
+                    fail("duplicate parking request for the same interruption")
+                parking_requests[loan] = (asset, row.get("frame", 0), False)
+                interrupted += 1
+            elif name == "rental_garage_requested":
+                before = parking_requests.get(loan)
+                if not before or before[0] != asset or before[1] > row.get("frame", 0) or before[2]:
+                    fail("garage fallback requires a single matching surface search")
+                parking_requests[loan] = (asset, row.get("frame", 0), True)
+                garage_parking += 1
+            else:
+                before = parking_requests.pop(loan, None)
+                if not before or before[0] != asset or before[1] > row.get("frame", 0):
+                    fail("parking outcome lacks a matching earlier rental and asset")
+                if name == "rental_reparked":
+                    reparked += 1
+                else:
+                    failed_parking += 1
+        if name == "rental_missing":
+            loan = row.get("loan", "")
+            # State 5 can retain an active rental after a keeper conflict on load.
+            # The service classifies it from the individual rented inventory entry.
+            if (not _identified(loan) or not _identified(asset) or row.get("bikeExists") is not False
+                    or row.get("stationStock") or row.get("rented", 0) < 1
+                    or row.get("recoveryKind") != "activeRental" or row.get("assetState") not in (0, 5)
+                    or loan in rental_losses or loan in reconciled_missing):
+                fail("rental absence lacks a unique, active, non-stock loan")
+            pending = parking_requests.pop(loan, None)
+            if pending and pending[0] != asset:
+                fail("interrupted rental changed identity before disappearing")
+            rental_losses[loan] = asset
         if name == "bike_missing_ready":
             loan=row.get("loan","")
             if not loan or not asset or row.get("bikeExists") or row.get("stationStock") or row.get("assetState") not in (0,1,2,5,6):
@@ -206,6 +352,16 @@ def verify(rows, required_completed=1, minimum_bulk=1, restored=None):
                     fail("missing credit transfer changed station allocation incorrectly")
                 if row.get("sourceStored")!=before.get("sourceStored",-2)+(1 if same else 0) or row.get("destinationStored")!=before.get("destinationStored",-2)+1:
                     fail("missing credit transfer did not restore exactly one receiving credit")
+            kind = row.get("recoveryKind")
+            if not kind and before:
+                # Older journals recorded paired ledger totals without an explicit reason.
+                for field, label in (("cleanup", "withdrawnOffer"), ("rented", "activeRental"), ("offered", "uncollectedOffer")):
+                    if field in before and field in row and before[field] - row[field] == 1:
+                        kind = label
+                        break
+            if loan in rental_losses and (kind != "activeRental" or rental_losses[loan] != asset):
+                fail("rental absence changed identity or category before credit")
+            recovery_kinds[loan] = kind or "other"
             reconciled_missing.add(loan)
 
         if name in ("loading_started", "bike_loaded", "delivery_ready", "bike_delivered"):
@@ -232,6 +388,8 @@ def verify(rows, required_completed=1, minimum_bulk=1, restored=None):
             if tour in recovery_pending or tour in detached_tours:
                 fail("replacement has not physically recovered stranded cargo")
             load = loads.get(asset)
+            if asset in retired:
+                fail("retired cargo cannot be delivered")
             if load is None or load.get("tour") != tour:
                 fail("delivery claims cargo not loaded by this tour")
             else:
@@ -280,12 +438,34 @@ def verify(rows, required_completed=1, minimum_bulk=1, restored=None):
             pending_cargo.setdefault(tour, set()).add(asset)
             per_tour[tour] = per_tour.get(tour, 0) + 1
         elif name == "delivery_ready":
+            if "deliveryUnits" in row:
+                units = row["deliveryUnits"]
+                if (type(units) is not int or type(row.get("receivingSlots")) is not int or
+                        row.get("tourCargo") != len(pending_cargo.get(tour, ())) or
+                        not 0 < units <= min(row["tourCargo"], row["receivingSlots"])):
+                    fail("reserved batch exceeds outstanding cargo or verified receiving space")
+                previous = all_receivers.get(tour, set())
+                if previous and row.get("destination") not in previous and tour not in partial_stops | commit_exceptions:
+                    fail("receiver changed without a verified partial unload")
             ready[asset] = row.copy()
         elif name == "bike_delivered":
+            if "stationAccess" in row or "stationWalk" in row:
+                walk = row.get("stationWalk")
+                if (row.get("stationAccess") not in ("direct", "walk") or
+                        type(walk) not in (int,float) or not 0 <= walk <= 200):
+                    fail("delivery lacks a connected station handoff within walking range")
+            all_receivers.setdefault(tour, set()).add(row.get("destination"))
+            partial_stops.discard(tour)
+            commit_exceptions.discard(tour)
             if asset in delivered: fail("asset delivered more than once")
             before = ready.get(asset)
             if before is None: fail("delivery lacks immediately preceding pre-commit counters")
             else:
+                if "deliveryUnits" in row or "deliveryUnits" in before:
+                    if (index == 0 or rows[index - 1] != before or
+                            any(type(before.get(k)) is not int or row.get(k) != before[k] - 1
+                                for k in ("tourCargo", "deliveryUnits"))):
+                        fail("delivery must consume one reserved dock and one onboard credit")
                 if any(row.get(field) != before.get(field) for field in ("van", "target", "destination", "frame")):
                     fail("delivery must use the collector, receiver, and frame verified before commit")
                 same = row.get("source") == row.get("destination")
@@ -328,6 +508,15 @@ def verify(rows, required_completed=1, minimum_bulk=1, restored=None):
             if not _native_arrived(row):
                 fail("cargo rendezvous lacks physical arrival")
                 continue
+            if any(k in row for k in ("cargoAccess", "cargoLane", "cargoWalk", "cargoOffset")):
+                walk, offset = row.get("cargoWalk"), row.get("cargoOffset")
+                mode = row.get("cargoAccess")
+                if (not _identified(row.get("cargoLane")) or type(offset) not in (int, float) or
+                        type(walk) not in (int, float) or not 0 <= offset <= 3 or
+                        not (mode == "direct" and walk == 0 or mode == "walk" and
+                             row.get("heavy") is False and 0 < walk <= 32 and walk >= offset)):
+                    fail("replacement lacks a verified lane and a legal cargo handoff")
+                    continue
             tour_vans[tour] = van
             recovery_pending.pop(tour, None)
             detached_tours.discard(tour)
@@ -360,12 +549,25 @@ def verify(rows, required_completed=1, minimum_bulk=1, restored=None):
     if required_completed and completed_bulk < minimum_bulk:
         errors.append(f"requires a completed delivery of at least {minimum_bulk} bikes")
     return dict(passed=not errors, errors=errors, session=session, events=len(rows),
-                reconciledMissing=len(reconciled_missing),automaticPathReturns=len(path_returns),
+                reconciledMissing=len(reconciled_missing),
+                missingRentalsDetected=len(rental_losses),
+                protectedDepartures=len(guarded), recoveredDepartures=len(guarded_returns),
+                missingDepartures=len(guarded_losses), pendingDepartures=len(guarded.keys() - guarded_returns - guarded_losses),
+                interruptedParking=interrupted, reparkedRentals=reparked, garageParking=garage_parking,
+                parkingStockPending=len(parking_holds), parkingStockReleased=len(parking_released),
+                failedParking=failed_parking, pendingParking=len(parking_requests),
+                withdrawnOffers=sum(k == "withdrawnOffer" for k in recovery_kinds.values()),
+                missingRentals=sum(k == "activeRental" for k in recovery_kinds.values()),
+                missingOffers=sum(k == "uncollectedOffer" for k in recovery_kinds.values()),
+                otherRecoveries=sum(k not in ("withdrawnOffer", "activeRental", "uncollectedOffer") for k in recovery_kinds.values()),
+                automaticPathReturns=len(path_returns),
                 loaded=len(loads)-inherited_cargo_count, inheritedTours=len(inherited_tours), inheritedCargo=inherited_cargo_count,
-                delivered=len(delivered), pendingCargo=len(set(loads)-delivered),
+                delivered=len(delivered), retiredCargo=len(retired), pendingCargo=len(set(loads)-delivered-retired),
+                splitDeliveries=sum(len(stations)>1 for stations in all_receivers.values()),
                 completedTours=len(completed_delivery_tours), maxCompletedDelivery=completed_bulk, maxManifest=max(per_tour.values(),default=0),
                 localDispatches=len(local_dispatches),
-                fullLocalLoads=sum(r.get("plannedBikes",0)>=r.get("batchTarget",1) for r in local_dispatches.values()),
+                fullLocalLoads=sum(r.get("plannedBikes", 0) >= (r.get("vehicleCapacity") or r.get("batchTarget", 1))
+                                   for r in local_dispatches.values()),
                 incompleteLocalTours=len(set(local_dispatches)-completed),
                 splitLocalDeliveries=sum(len(stations)>1 for stations in delivery_stations.values()))
 
