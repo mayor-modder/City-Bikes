@@ -165,7 +165,7 @@ public partial class BikeshareProbeSystem
         row.parked = EntityManager.HasComponent<ParkedCar>(lease.Bike);
         row.parkingCorrection = EntityManager.HasComponent<FixParkingLocation>(lease.Bike);
         if (row.parked) row.parkingLane = ProbeJournal.Key(EntityManager.GetComponentData<ParkedCar>(lease.Bike).m_Lane);
-        if (EntityManager.HasBuffer<Passenger>(lease.Bike)) row.passengers = EntityManager.GetBuffer<Passenger>(lease.Bike).Length;
+        if (EntityManager.HasBuffer<Passenger>(lease.Bike)) row.passengers = EntityManager.GetBuffer<Passenger>(lease.Bike, true).Length;
         if (EntityManager.HasComponent<PersonalCar>(lease.Bike))
         {
             var car = EntityManager.GetComponentData<PersonalCar>(lease.Bike);
@@ -305,7 +305,7 @@ public partial class BikeshareProbeSystem
             EntityManager.HasComponent<FixParkingLocation>(_custodyHeldLease!.Bike)) return false;
         var lane = EntityManager.GetComponentData<ParkedCar>(_custodyHeldLease!.Bike).m_Lane;
         if (!Live(lane) || !EntityManager.HasBuffer<Passenger>(_custodyHeldLease.Bike) ||
-            EntityManager.GetBuffer<Passenger>(_custodyHeldLease.Bike).Length != 0) return false;
+            EntityManager.GetBuffer<Passenger>(_custodyHeldLease.Bike, true).Length != 0) return false;
         bike = _custodyHeldLease.Bike;
         custodian = _custodyCustodian;
         return true;

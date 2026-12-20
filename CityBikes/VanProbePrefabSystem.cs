@@ -73,12 +73,15 @@ public partial class VanProbePrefabSystem : GameSystemBase
             if (!_prefabs.AddPrefab(clone))
                 throw new InvalidOperationException("Could not register isolated van probe prefab.");
             _registered = true;
-            var labels = new MemorySource(new Dictionary<string, string>
+            foreach (var locale in localization.GetSupportedLocales())
             {
-                [$"Assets.NAME[{PrefabName}]"] = "City Bikes Distribution Van",
-                [$"Assets.DESCRIPTION[{PrefabName}]"] = "City Bikes fleet vehicle for collecting and delivering shared bicycles and scooters."
-            });
-            foreach (var locale in localization.GetSupportedLocales()) localization.AddSource(locale, labels);
+                var labels = new MemorySource(new Dictionary<string, string>
+                {
+                    [$"Assets.NAME[{PrefabName}]"] = CityBikesLocale.Text(locale,"van.NAME","City Bikes Distribution Van"),
+                    [$"Assets.DESCRIPTION[{PrefabName}]"] = CityBikesLocale.Text(locale,"van.DESCRIPTION","City Bikes fleet vehicle for collecting and delivering shared bicycles and scooters.")
+                });
+                localization.AddSource(locale, labels);
+            }
             Mod.Log.Info("Registered City Bikes distribution van from " + source.name + " (" + label + "); no postal/delivery/maintenance AI.");
             break;
         }

@@ -7,15 +7,30 @@ namespace Bikeshareprototype;
 internal static class CityBikesDiagnostics
 {
     private static bool _enabled;
+    private static bool _traceRentals;
     private static string? _preferencePath;
     private static Action<string>? _reportError;
     public static uint PreferenceRevision { get; private set; }
+    public static uint RentalTraceRevision { get; private set; }
+    public static bool TraceRentals
+    {
+        get => _traceRentals;
+        set
+        {
+            if (_traceRentals != value) RentalTraceRevision++;
+            _traceRentals = value;
+        }
+    }
     public static bool Enabled
     {
         get => _enabled;
         set
         {
-            if (_enabled != value) PreferenceRevision++;
+            if (_enabled != value)
+            {
+                PreferenceRevision++;
+                RentalTraceRevision++;
+            }
             _enabled=value;
             if(string.IsNullOrEmpty(_preferencePath))return;
             string temporary=_preferencePath+".tmp";

@@ -11,12 +11,15 @@ internal sealed class ProviderLease
     public string AssetId = Guid.NewGuid().ToString("N");
     public Entity Custodian;
     public bool HomewardObserved;
+    public InterruptedParking ParkingCheck; // Pending native parking verification, no inventory credit.
     public bool RackHomePrepared; // Session-only: saved routes are rechecked after load.
     public float3 LastBikePosition;
     public bool LastBikePositionKnown;
     public bool NativeRecoveryPickup;
     public int ServiceState; // 0 rental, 1 returned, 2 collection reserved, 3 loading, 4 cargo, 5 recovery, 6 stranded native asset
     public string Operation = "";
+    public RentalTrace Trace; // Session-local observations for the current loan.
+    public string RecoveryKind = "";
     public uint ReturnFrame;
     public uint PathReturnCheckAt; // Transient scan cooldown, rechecked after load.
     public bool StationStock;
@@ -40,6 +43,10 @@ internal sealed class ProviderLease
     public uint BoardFrame;
     public int NativeReplans = 1;
     public bool PlacementPending;
+    public int FareQuote;
+    public Entity FareHousehold;
+    public int FarePayment = -1; // -1 awaiting first pickup, zero free or unpaid.
+    public bool FareRouteApproved; // Session-only result of a native route comparison.
     public bool Rented;
     public bool Returning;
     public bool RouteAccepted;

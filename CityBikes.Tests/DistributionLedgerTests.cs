@@ -15,6 +15,26 @@ internal static class DistributionLedgerTests
         check(remoteBook.TryReserve(remoteSource,"first",out var initialRemote),"create original finite rental");
         check(remoteSource.Inventory.MarkRented(initialRemote)&&remoteBook.MarkIdle(remoteSource,initialRemote),"original rental completes remotely");
         check(remoteBook.TryReserveIdle(remoteSource,initialRemote,"second",out var offeredRemote),"same physical bike reoffered to second rider");
+        check(remoteSource.Inventory.FreeDeliverySlots==1 && remoteSource.Inventory.HasDockForDelivery &&
+            remoteSource.Inventory.TryReserveInbound("in-transit",1), "A reoffer at a rack leaves the source dock open to an incoming van");
+        check(!remoteBook.ReconcileMissing(remoteSource,offeredRemote,remoteSource) &&
+            remoteSource.Inventory.Stored==0 && remoteSource.Inventory.Inbound==1 && remoteBook.HasBorrower("second"),
+            "A vanished rack offer cannot refund into a dock promised to a van");
+        var reloadedOffers = ProviderInventory.Restore(remoteSource.Inventory.Snapshot());
+        check(reloadedOffers.DockOffers==1 && reloadedOffers.HoldsOfferDock(offeredRemote),
+            "A saved offer without a known rack origin conservatively holds its dock");
+        reloadedOffers.RestoreInPlaceOffer(offeredRemote);
+        reloadedOffers.RestoreInPlaceOffer(offeredRemote);
+        check(reloadedOffers.DockOffers==0 && reloadedOffers.Offered==1 &&
+            reloadedOffers.DeliverySlotsFor("in-transit")==1 && !reloadedOffers.HoldsOfferDock(offeredRemote),
+            "Restoring a reused lease rebuilds the dock count once without changing rental or inbound counts");
+        var dockOrigin = remoteBook.Open("ordinary-offer",1);
+        check(remoteBook.TryReserve(dockOrigin,"third",out var stationOffer) &&
+            dockOrigin.Inventory.DockOffers==1 && dockOrigin.Inventory.FreeDeliverySlots==0 &&
+            !dockOrigin.Inventory.TryReserveInbound("no-space",1) &&
+            remoteBook.ReconcileMissing(dockOrigin,stationOffer,dockOrigin) && dockOrigin.Inventory.Stored==1,
+            "A station offer retains its own dock for withdrawal and blocks a conflicting delivery");
+        remoteSource.Inventory.CancelInbound("in-transit");
         check(remoteBook.MarkRecoveryHeld(remoteSource,offeredRemote),"missing reused offer moves offered credit to held recovery");
         check(remoteSource.Inventory.Stored==0&&remoteSource.Inventory.Held==1&&!remoteBook.HasBorrower("second"),"missing remote offer cannot refund source and frees borrower");
         check(!remoteBook.TryReserve(remoteSource,"replacement",out _),"no source replacement before physical collection");
@@ -47,6 +67,35 @@ internal static class DistributionLedgerTests
         check(!DistributionPolicy.CanFaultGarage("fullReceiver",true,true,false,true),"empty van cannot trigger occupancy fixture");
         check(!DistributionPolicy.CanFaultGarage("fullReceiver",true,true,true,false),"occupancy fixture waits for actual receiver arrival");
         check(!DistributionPolicy.CanFaultGarage("anything",true,true,true,true),"unknown action cannot inject occupancy");
+        foreach (var kind in new[] { StopMarkerKind.Loading, StopMarkerKind.Recovery, StopMarkerKind.Area, StopMarkerKind.Estimate })
+        foreach (var access in new[] { true, false })
+        foreach (var simulate in new[] { true, false })
+        {
+            int components = 2 + (access ? 1 : 0) + (simulate ? 1 : 0);
+            bool complete = access || kind == StopMarkerKind.Loading || kind == StopMarkerKind.Recovery;
+            check(StopMarkerPolicy.Disposable(false, kind, true, access, simulate, components) == complete,
+                "only complete unclaimed marker shapes can be swept");
+            check(!StopMarkerPolicy.Disposable(true, kind, true, access, simulate, components),
+                "a live lease, tour area or planning claim protects a helper");
+            check(!StopMarkerPolicy.Disposable(false, kind, true, access, simulate, components + 1),
+                "foreign components protect a marker");
+            check(!StopMarkerPolicy.Disposable(false, StopMarkerKind.None, true, access, simulate, components) &&
+                !StopMarkerPolicy.Disposable(false, kind | StopMarkerKind.Area | StopMarkerKind.Estimate, true, access, simulate, components),
+                "missing or conflicting marker types are ambiguous");
+            check(!StopMarkerPolicy.Disposable(false, kind, false, access, simulate, components),
+                "invalid marker lacks its transform");
+        }
+        check(StopMarkerPolicy.Disposable(false, StopMarkerKind.Estimate, false, false, true, 5, true) &&
+            !StopMarkerPolicy.Disposable(true, StopMarkerKind.Estimate, false, false, true, 5, true) &&
+            !StopMarkerPolicy.Disposable(false, StopMarkerKind.Estimate, false, false, true, 6, true) &&
+            !StopMarkerPolicy.Disposable(false, StopMarkerKind.Area, false, false, true, 5, true),
+            "only a retired private path estimate with its exact request components can be swept");
+        check(DistributionPolicy.ValidStationWalk(26,16,1,true),"linked station set back from the road can be supplied on foot");
+        check(!DistributionPolicy.ValidStationWalk(26,16,1,false),"a nearby unrelated road cannot serve a station");
+        check(!DistributionPolicy.ValidStationWalk(26,16,9,true),"a stacked road cannot serve the elevated platform");
+        check(!DistributionPolicy.ValidStationWalk(110,16,0,true),"a relocated station cannot reuse its old link");
+        check(!DistributionPolicy.ValidStationWalk(float.NaN,16,0,true) &&
+            !DistributionPolicy.ValidStationWalk(26,float.PositiveInfinity,0,true),"invalid geometry cannot open a walking transfer");
         check(DistributionPolicy.ValidStationAccess(16,32),"native building front can connect across half road width");
         check(DistributionPolicy.ValidStationAccess(24.4f,32),"native 8.4m building connection allowance retained");
         check(!DistributionPolicy.ValidStationAccess(112,32),"100m transform move cannot reuse old road association");
@@ -84,6 +133,56 @@ internal static class DistributionLedgerTests
         check(!DistributionPolicy.RetireTimedOutVan(true,false,0), "unknown motion does not authorize timeout retirement");
         check(!DistributionPolicy.RetireTimedOutVan(true,true,4), "moving van uses ordinary reroute after timeout");
         check(!DistributionPolicy.RetireTimedOutVan(true,true,float.NaN), "invalid velocity cannot prove stationary");
+        check(!DistributionPolicy.ValidOffStreetStop(false, 40, 10, 20, 20), "A public travel lane is never a loading stop");
+        check(!DistributionPolicy.ValidOffStreetStop(true, 5, 10, 20, 20), "Building access must clear the road's full width");
+        check(!DistributionPolicy.ValidOffStreetStop(true, 20, 10, 11, 19), "The complete vehicle must fit on the off-street lane");
+        check(DistributionPolicy.ValidOffStreetStop(true, 20, 10, 14, 12), "A set-back building-owned car lane can serve a physical stop");
+        check(!DistributionPolicy.ValidOffStreetStop(true, 25, float.PositiveInfinity, 14, 12), "Unknown road geometry cannot authorize a stop");
+        check(!DistributionPolicy.ValidOffStreetStop(true, 30, 10, 14, 12, heavy: true), "A tractor and its trailer need more clearance than a van");
+        check(DistributionPolicy.ValidOffStreetStop(true, 30, 10, 24, 25, heavy: true), "A full-size truck can use a sufficiently long and set-back lane");
+        check(!DistributionPolicy.ValidLoadingArrival(false, 1), "A nearby travel lane cannot pass arrival verification");
+        check(!DistributionPolicy.ValidLoadingArrival(true, 6), "The vehicle must physically reach the loading point");
+        check(DistributionPolicy.ValidLoadingArrival(true, 2), "Arrival on the exact off-street lane can serve the stop");
+        check(DistributionPolicy.ValidCurbArrival(true, true, false, 1.5f, 0),
+            "A van on the drive lane linked to its master endpoint can load at the curb");
+        check(!DistributionPolicy.ValidCurbArrival(false, true, false, 1.5f, 0) &&
+            !DistributionPolicy.ValidCurbArrival(true, false, false, 1.5f, 0),
+            "Neither a nearby unrelated lane nor a different road can authorize a transfer");
+        check(!DistributionPolicy.ValidCurbArrival(true, true, true, 1.5f, 0) &&
+            !DistributionPolicy.ValidCurbArrival(true, true, false, 7.5f, 0) &&
+            !DistributionPolicy.ValidCurbArrival(true, true, false, 1.5f, 4) &&
+            !DistributionPolicy.ValidCurbArrival(true, true, false, 1.5f, float.NaN),
+            "The curb exception stays van-only and requires both physical distances within tolerance");
+        check(DistributionPolicy.ObsoleteRoute(false, true, false, false) == ObsoleteRouteAction.Replan,
+            "A live collector keeps its first reserved pickup while the game replaces its invalidated path");
+        check(DistributionPolicy.ObsoleteRoute(true, false, false, false) == ObsoleteRouteAction.Wait,
+            "Pending paths must not launch a duplicate request or release the load");
+        check(DistributionPolicy.ObsoleteRoute(true, false, true, false) == ObsoleteRouteAction.Wait,
+            "Wait for the outstanding retry before deciding whether it failed");
+        check(DistributionPolicy.ObsoleteRoute(false, true, true, false) == ObsoleteRouteAction.Fail,
+            "A second invalidation on the same leg falls back to ordinary failure handling");
+        check(DistributionPolicy.ObsoleteRoute(false, false, false, false) == ObsoleteRouteAction.Fail,
+            "A cached flag alone cannot authorize a new native request");
+        check(DistributionPolicy.ObsoleteRoute(false, true, false, true) == ObsoleteRouteAction.Fail,
+            "An invalid path at the stop cannot restart its street loading deadline");
+        var dwell = new LoadingDwell();
+        dwell.Observe(100, true, 10, 0, 10);
+        dwell.Observe(400, false, 10, 0, 10);
+        check(!dwell.Expired(600, 546, 16), "street stop allows short service time");
+        check(dwell.Expired(630, 546, 16), "queueing a departure does not reset the street deadline");
+        dwell.Observe(631, false, 13, 0, 10);
+        check(!dwell.Expired(800, 546, 16), "actual movement releases the street deadline");
+        dwell.Observe(810, true, 13, 0, 10);
+        check(!dwell.Expired(820, 546, 16), "the next stop starts a fresh deadline");
+        check(DistributionPolicy.FinishPickup(true, true, false) == PickupCompletion.Load,
+            "only a confirmed removal with the same van on site becomes cargo");
+        check(DistributionPolicy.FinishPickup(false, true, false) == PickupCompletion.Wait,
+            "native deletion can be awaited briefly");
+        check(DistributionPolicy.FinishPickup(false, true, true) == PickupCompletion.Release,
+            "an unfinished pickup releases the van at the cutoff");
+        check(DistributionPolicy.FinishPickup(true, false, false) == PickupCompletion.Release,
+            "late deletion after departure cannot become cargo");
+
         check(DistributionPolicy.ValidArrival(true, true, 2, 0), "matching endpoint arrival");
         check(!DistributionPolicy.ValidArrival(false, true, 2, 0), "wrong road association rejected");
         check(!DistributionPolicy.ValidArrival(true, false, 2, 0), "not at path end rejected");
@@ -182,6 +281,24 @@ internal static class DistributionLedgerTests
         check(DistributionPolicy.IsNight(1, 1, 5) && !DistributionPolicy.IsNight(5, 1, 5), "half-open overnight window");
         check(DistributionPolicy.IsNight(23, 22, 5) && DistributionPolicy.IsNight(2,22,5), "midnight wrap");
         check(!DistributionPolicy.IsNight(12,22,5), "day excluded");
+        check(DistributionPolicy.DefaultVanCapacity == 16 && new DistributionSettings().vanCapacity == 16,
+            "New cities default to 16-vehicle vans");
+        check(DistributionPolicy.DayReliefTrigger(true, 20, 60) == 30 &&
+            DistributionPolicy.DayReliefTrigger(false, 20, 60) == 20 &&
+            DistributionPolicy.DayReliefTrigger(true, 15, 25) == 25 &&
+            DistributionPolicy.DayReliefTrigger(true, 35, 60) == 35,
+            "Underground relief starts at 30 percent or a higher configured trigger and honors lower stock targets");
+        check(DistributionPolicy.DayRefillPriority(true, 0, 400, 30) == 0 &&
+            DistributionPolicy.DayRefillPriority(true, 60, 400, 30) == 1 &&
+            DistributionPolicy.DayRefillPriority(true, 120, 400, 30) == 2 &&
+            DistributionPolicy.DayRefillPriority(false, 0, 16, 20) == 0 &&
+            DistributionPolicy.DayRefillPriority(false, 1, 16, 20) == 2,
+            "Empty stations go first and low underground hubs go before ordinary refills");
+        check(DistributionPolicy.RefillLoadLimit(true, false, 90) == 60 &&
+            DistributionPolicy.RefillLoadLimit(true, false, 16) == 16 &&
+            DistributionPolicy.RefillLoadLimit(true, true, 90) == 90 &&
+            DistributionPolicy.RefillLoadLimit(false, false, 90) == 90,
+            "Daytime underground loads respect the 60-bike cap and collector capacity, including top-ups");
         check(DistributionPolicy.Target(10,false,60,80)==6, "day relief target");
         check(DistributionPolicy.NeedsRelief(1,10,20) && !DistributionPolicy.NeedsRelief(2,10,20), "strict threshold prevents churn");
     }

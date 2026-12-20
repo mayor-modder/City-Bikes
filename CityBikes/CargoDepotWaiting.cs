@@ -10,19 +10,27 @@ public partial class BikeshareProbeSystem
     private RecoveryDepotResult PrepareCargoRecovery(DistributionTour tour,ProviderStation source,DistributionVanSystem transport,uint frame)
     {
         var cargo=Cargo(tour);
+        tour.Reason="Waiting for a free dock";
         if(cargo.Count==0||!_stations.Values.Any(s=>
             !cargo.Any(l=>l.StationStock&&l.Station.Fleet.Epoch==s.Fleet.Epoch)&&
             (!_distributionCooldown.TryGetValue(s.Fleet.Epoch,out var until)||frame>=until)&&
-            DistributionPolicy.CanReceiveLoad(cargo.Count,ReceivingSlots(s,tour.Id))))return RecoveryDepotResult.Unavailable;
-        if(!transport.TryCollectionAnchor(tour.Recovery,out var origin)||
-            !transport.TryCollectionAnchor(source.Building,out var depot))return RecoveryDepotResult.Unavailable;
+            ReceivingSlots(s,tour.Id) > 0 && (!tour.Heavy || transport.StationFitsTruck(s.Building))))return RecoveryDepotResult.Unavailable;
+        tour.Reason="No verified loading lane at the saved cargo position";
+        if(!transport.TryCollectionAnchor(tour.Recovery,out var origin))return RecoveryDepotResult.Unavailable;
+        if(tour.Heavy && !transport.CanAnchorTruck(origin))
+        {tour.Reason="Cargo requires a truck but its location has no truck bay";return RecoveryDepotResult.Unavailable;}
+        tour.Reason="Cargo pickup lane in use";
+        if(!transport.PickupLaneAvailable(origin,tour.Id))return RecoveryDepotResult.Unavailable;
+        tour.Reason="Checking road access from depot to stranded cargo";
+        if(!transport.TryCollectionAnchor(source.Building,out var depot))return RecoveryDepotResult.Unavailable;
         var outbound=transport.CollectionRoadDistance(depot,origin,tour.Heavy);
         if(float.IsNaN(outbound))return RecoveryDepotResult.Pending;
         if(float.IsInfinity(outbound)||outbound<0)return RecoveryDepotResult.Unavailable;
+        tour.Reason="Checking a reachable destination with free docks";
         var choice=ChooseDeliveryReceiver(tour,transport,origin,outbound,frame,source);
         if(choice.Pending)return RecoveryDepotResult.SearchingReceivers;
         var receiver=choice.Receiver==null?null:Account(choice.Receiver);
-        return receiver!=null&&ReserveDestination(tour,receiver,cargo.Count)
+        return receiver!=null&&ReserveDestination(tour,receiver,choice.Count)
             ? RecoveryDepotResult.Ready : RecoveryDepotResult.Unavailable;
     }
     private void ReturnCargoToDepot(DistributionTour tour,DistributionVanSystem transport,uint frame)
@@ -30,7 +38,7 @@ public partial class BikeshareProbeSystem
         var trip=transport.Get(tour.Id);
         if(trip==null||!Live(trip.Van))return;
         var source=Account(tour.SourceEpoch);
-        bool Usable(ProviderStation s)=>Accessible(s)&&
+        bool Usable(ProviderStation s)=>Accessible(s,tour.Id)&&
             (!_depotRouteCooldown.TryGetValue(s.Fleet.Epoch,out var until)||frame>=until);
         if(source==null||!Usable(source))
             source=_stations.Values.Where(Usable)
@@ -41,7 +49,7 @@ public partial class BikeshareProbeSystem
         }
         CancelUnloaded(tour);
         tour.SourceEpoch=source.Fleet.Epoch;tour.State=2;tour.DeliveryPending=false;tour.PickupPlanning=false;
-        tour.Reason="Returning loaded vehicle to depot; no whole-load receiver has space";
+        tour.Reason="Returning loaded vehicle to depot, no reachable dock is free";
         tour.RetryAt=frame;
         if(trip.Target==source.Building&&transport.Arrived(trip))
         {StageCargoAtDepot(tour,transport,frame);return;}

@@ -45,9 +45,12 @@ internal static class PathOnlyReturnTests
         var remote=new string[3];
         for(var i=0;i<3;i++)check(book.TryReserve(claimed,"idle-"+i,out remote[i])&&book.MarkIdle(claimed,remote[i]),"Prepare an idle bike");
         check(claimed.Inventory.TryReserveInbound("delivery",2)&&book.BeginPathReturn(claimed,remote[0])&&
-            book.TryReserveIdle(claimed,remote[1],"new-rider",out _),"A remote offer uses the remaining shared slot");
-        check(!book.CompletePathReturn(claimed,remote[0],false,true)&&claimed.Inventory.Stored==5&&claimed.Inventory.InboundFor("delivery")==2,
-            "A path return preserves the whole-load claim and its own held credit when shared space disappears");
+            book.TryReserveIdle(claimed,remote[1],"new-rider",out _),"Offer another bicycle in place at a remote rack");
+        check(!book.CompletePathReturn(claimed,remote[0],false,false)&&claimed.Inventory.Stored==5&&claimed.Inventory.InboundFor("delivery")==2,
+            "A path return preserves both claims if physical parking fills up");
+        check(book.CompletePathReturn(claimed,remote[0],false,true)&&claimed.Inventory.Stored==6&&
+            claimed.Inventory.InboundFor("delivery")==2&&claimed.Inventory.DeliverySlotsFor("delivery")==2,
+            "Reoffering a remote bike leaves the path return and both incoming bikes enough space");
         check(fullBook.TryReserve(full,"last-rider",out var last)&&fullBook.MarkIdle(full,last)&&full.Inventory.TryReserveInbound("van",1),"Van can claim the last free home dock");
         check(!fullBook.BeginPathReturn(full,last)&&full.Inventory.Idle==1&&full.Inventory.Inbound==1,"An inbound van's capacity claim keeps the bike idle at its path rack");
 

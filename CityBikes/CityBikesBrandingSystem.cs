@@ -28,7 +28,7 @@ public sealed class CityBikesBrandingControl
     public string shaderName = "";
     public float sideX = 0, sideY = 1.98f, sideZ = -0.5f, sideWidth = 1.1f;
     public float rearX = -0.7f, rearY = 1.1f, rearZ = 0, rearWidth = 0.7f;
-    public float signHeight = 2.1f, signSideOffset = 0, signFrontOffset = -0.35f;
+    public float signHeight = 2.1f, signSideOffset = 0, signFrontOffset = StationSignPlacement.DefaultFrontOffset;
     public float signLogoX = 0, signLogoY = 0, signLogoZ = 0;
     public float signBoardBottom = 0.18f, signBoardTop = 0.98f, signBoardWidth = 0.90f, signBoardZ = 0;
     public float truckContainerLength=12.192f,truckContainerBottom=1.2f,truckContainerZ=0,truckLogoMargin=0.25f,truckLogoWidth=1.1f;
@@ -43,7 +43,7 @@ public partial class CityBikesBrandingSystem : GameSystemBase
     private PrefabSystem _prefabs = null!;
     private readonly Dictionary<Entity, GameObject> _vanLogos = new Dictionary<Entity, GameObject>();
     private readonly Dictionary<Entity, GameObject> _signs = new Dictionary<Entity, GameObject>();
-    private readonly Dictionary<Entity, bool> _stationKinds = new Dictionary<Entity, bool>();
+    private readonly Dictionary<Entity, StationSignPose?> _stationKinds = new();
     private readonly Dictionary<Entity, bool> _vanKinds = new Dictionary<Entity, bool>();
     private readonly Dictionary<RenderPrefab, Mesh[]> _borrowedMeshes = new Dictionary<RenderPrefab, Mesh[]>();
     private StaticObjectPrefab? _signSource;
@@ -82,7 +82,7 @@ public partial class CityBikesBrandingSystem : GameSystemBase
     protected override void OnGamePreload(Colossal.Serialization.Entities.Purpose purpose, GameMode mode)
     {
         base.OnGamePreload(purpose, mode);
-        ClearVisuals(); _stationKinds.Clear(); _vanKinds.Clear(); _nextScan = 0; _failed = false; _focusedVan = Entity.Null;
+        ClearVisuals(); _stationKinds.Clear(); _hedgeLanes.Clear(); _vanKinds.Clear(); _nextScan = 0; _failed = false; _focusedVan = Entity.Null;
     }
 
     protected override void OnDestroy()
@@ -111,7 +111,11 @@ public partial class CityBikesBrandingSystem : GameSystemBase
 
     private bool PrepareMaterials()
     {
-        if (_logoMaterial != null) return true;
+        if (_logoMaterial != null)
+        {
+            RefreshStationSign();
+            return true;
+        }
         var shader = (!string.IsNullOrEmpty(_control.shaderName) ? Shader.Find(_control.shaderName) : null)
             ?? Shader.Find("HDRP/Unlit") ?? Shader.Find("HDRP/Lit");
         if (shader == null || !shader.isSupported)
@@ -128,11 +132,7 @@ public partial class CityBikesBrandingSystem : GameSystemBase
         _letterMesh = BuildLetterMesh(_logo);
         _logoMaterial = MakeMaterial(shader, Color.white, null);
         Mod.Log.Debug($"City Bikes van material: letterGeometry=True; texture={_logo.format}; src={_logoMaterial.GetFloat("_SrcBlend")}; dst={_logoMaterial.GetFloat("_DstBlend")}; zwrite={_logoMaterial.GetFloat("_ZWrite")}; keywords={string.Join(",", _logoMaterial.shaderKeywords)}");
-        using var signStream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Bikeshareprototype.CityBikesSign.png")
-            ?? throw new InvalidOperationException("Embedded City Bikes sign artwork is missing.");
-        using var signBytes = new MemoryStream(); signStream.CopyTo(signBytes);
-        _signArt = new Texture2D(2, 2, TextureFormat.RGBA32, true, false) { name = "CityBikesSign", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 8 };
-        if (!ImageConversion.LoadImage(_signArt, signBytes.ToArray(), true)) throw new InvalidDataException("Sign PNG could not be decoded.");
+        RefreshStationSign();
         _signMaterial = MakeMaterial(shader, Color.white, _signArt);
         _blackMaterial = MakeMaterial(shader, new Color(0.018f, 0.018f, 0.018f, 1), null);
         _quad = new Mesh { name = "CityBikesLogoPanel", hideFlags = HideFlags.HideAndDontSave };
@@ -141,7 +141,7 @@ public partial class CityBikesBrandingSystem : GameSystemBase
         _quad.triangles = new[] { 0,1,2,0,2,3 };
         _quad.RecalculateNormals(); _quad.RecalculateBounds();
         Mod.Log.Debug($"City Bikes logo loaded: {_logo.width}x{_logo.height}; shader={shader.name}");
-        Mod.Log.Debug($"City Bikes sign artwork loaded: {_signArt.width}x{_signArt.height}");
+        Mod.Log.Debug($"City Bikes sign artwork loaded: {_signArt!.width}x{_signArt.height} ({_stationLanguage})");
         return true;
     }
 
@@ -191,7 +191,7 @@ public partial class CityBikesBrandingSystem : GameSystemBase
     {
         var material = new Material(shader) { name = "CityBikes_" + (texture == null ? "Black" : "Logo"), hideFlags = HideFlags.HideAndDontSave };
         foreach (var key in new[] { "_UnlitColor", "_BaseColor", "_Color" }) if (material.HasProperty(key)) material.SetColor(key, color);
-        foreach (var key in new[] { "_UnlitColorMap", "_BaseColorMap", "_MainTex" }) if (texture != null && material.HasProperty(key)) material.SetTexture(key, texture);
+        if (texture != null) SetTextureMaps(material, texture);
         if (texture != null && material.HasProperty("_UnlitColorMap")) material.EnableKeyword("_UNLIT_COLOR_MAP");
         foreach (var key in new[] { "_Metallic", "_SurfaceType" }) if (material.HasProperty(key)) material.SetFloat(key, 0);
         if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0.2f);
@@ -347,6 +347,17 @@ public partial class CityBikesBrandingSystem : GameSystemBase
         Mod.Log.Debug("City Bikes reused sign prop: " + _signSource.name);
     }
 
+    private GameObject WallPoster(float height)
+    {
+        var root = new GameObject("CityBikes_WallPoster") { hideFlags = HideFlags.HideAndDontSave };
+        var width = height * _signArt!.width / _signArt.height;
+        var trim = 2 * StationSignPlacement.Border;
+        var facing = Quaternion.Euler(0, 180, 0);
+        BoardFace(root, Vector3.zero, new Vector3(width + trim, height + trim, 1), 0, facing);
+        Panel(root, "WallLogo", new Vector3(0, 0, 0.003f), facing, width, true);
+        return root;
+    }
+
     private GameObject StationSign()
     {
         var root = new GameObject("CityBikes_StationSign") { hideFlags = HideFlags.HideAndDontSave };
@@ -442,22 +453,24 @@ public partial class CityBikesBrandingSystem : GameSystemBase
                     {
                         if (EntityManager.HasComponent<Deleted>(entity)) continue;
                         var prefab = EntityManager.GetComponentData<PrefabRef>(entity).m_Prefab;
-                        if (!_stationKinds.TryGetValue(prefab, out var ours))
+                        if (!_stationKinds.TryGetValue(prefab, out var layout))
                         {
                             var resolved = OptionalPrefabLookup.Resolve(
                                 () => _prefabs.TryGetPrefab<PrefabBase>(prefab, out var candidate) ? candidate : null);
                             if (resolved == null) continue;
-                            ours = BikeshareStationPrefabSystem.IsBikeshare(resolved.name);
-                            _stationKinds[prefab] = ours;
+                            layout = StationSignPlacement.Layout(resolved.name);
+                            _stationKinds[prefab] = layout;
                         }
-                        if(ours&&_signSource!=null)
+                        if (layout is not StationSignPose pose || (!pose.WallMounted && _signSource == null)) continue;
+                        if (!_signs.TryGetValue(entity, out var sign))
                         {
-                            if(!_signs.ContainsKey(entity))_signs.Add(entity,StationSign());
-                            RefreshSignOffset(entity,prefab,_signs[entity]);
+                            sign = pose.WallMounted ? WallPoster(pose.PosterHeight) : StationSign();
+                            _signs.Add(entity, sign);
                         }
+                        RefreshSignOffset(entity, prefab, sign, pose);
                     }
                 }
-                if(CityBikesDiagnostics.Enabled)File.WriteAllText(_statusPath, $"Enabled={_control.enabled}; shader={_logoMaterial?.shader.name}; vanLogos={_vanLogos.Count}; stationSigns={_signs.Count}; source={_signSource?.name}\n");
+                if(CityBikesDiagnostics.Enabled)File.WriteAllText(_statusPath, $"Enabled={_control.enabled}; shader={_logoMaterial?.shader.name}; vanLogos={_vanLogos.Count}; stationSigns={_signs.Values.Count(s => s != null && s.activeSelf)}; source={_signSource?.name}; stationLanguage={_stationLanguage}\n");
             }
             if (!_control.enabled) return;
             foreach (var entity in _signs.Keys.ToArray())
@@ -468,7 +481,8 @@ public partial class CityBikesBrandingSystem : GameSystemBase
                 var lot = EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize;
                 var front = Game.Buildings.BuildingUtils.CalculateFrontPosition(transform, lot.y);
                 var rotation = Q(transform.m_Rotation);
-                _signs[entity].transform.SetPositionAndRotation(V(front) + rotation * _signOffsets[entity], rotation);
+                if (!_signOffsets.TryGetValue(entity, out var offset)) continue;
+                _signs[entity].transform.SetPositionAndRotation(V(front) + rotation * offset.Position, rotation * offset.Rotation);
             }
             _vans.CompleteDependency();
             using var vans = _vans.ToEntityArray(Allocator.Temp);

@@ -29,7 +29,24 @@ internal static class LocalCollectionTests
         check(!DistributionPolicy.CanDispatch(7,8,4.99,5)&&DistributionPolicy.CanDispatch(7,8,5,5),"Partial van waits five eligible minutes");
         check(DistributionPolicy.CanDispatch(8,8,0,5)&&DistributionPolicy.CanDispatch(19,8,0,5),"Full vans and useful truck loads leave immediately");
         check(!DistributionPolicy.CanDispatch(3,8,100,5)&&DistributionPolicy.CanDispatch(1,1,0,5),"Minimum load respects small configured vans");
-        check(!DistributionPolicy.CanReceiveLoad(8,2)&&!DistributionPolicy.CanReceiveLoad(8,4)&&DistributionPolicy.CanReceiveLoad(8,8),"Eight cargo requires eight slots, never a split stop");
+        check(DistributionPolicy.CanDispatch(8, 16, 0, 5) && DistributionPolicy.MinimumDispatchLoad(16) == 4,
+            "Larger vans can leave as soon as the same useful batch is ready");
+        check(DistributionPolicy.CanDispatch(2, 16, 0, 5, urgent: true) && !DistributionPolicy.CanDispatch(0, 16, 0, 5, urgent: true),
+            "An empty receiver can get an immediate partial load, never an empty van");
+        check(DistributionPolicy.RecoveryCollectorLimit(8, true, true) == 4 &&
+            DistributionPolicy.RecoveryCollectorLimit(8, false, false) == 8 &&
+            DistributionPolicy.RecoveryCollectorLimit(1, true, true) == 0 &&
+            DistributionPolicy.RecoveryCollectorLimit(1, true, false) == 1,
+            "Waiting recovery cannot take every dispatch slot, and a one-van city can recover cargo once priority planning yields");
+        float VerifyPartial(int a, int b) => a == 2 || b == 2 ? float.NaN : a == b ? 0 : 100;
+        var urgent = CollectionRoutePlanner.Plan(new[]{new CollectionStop(1,0,0,2), new CollectionStop(2,600,0,8)},
+            depot, receiver, 8, 8, false, VerifyPartial, 2500, false, 1, 8, 750, null, -1, preferVerifiedPartial: true);
+        check(urgent.Bikes == 2 && !urgent.Pending && urgent.Stops.SequenceEqual(new[]{1}),
+            "An empty station can dispatch a verified partial route while another pickup is still pending");
+        var unsafePartial = CollectionRoutePlanner.Plan(new[]{new CollectionStop(2,600,0,8)},
+            depot, receiver, 8, 8, false, VerifyPartial, 2500, false, 1, 8, 750, null, -1, preferVerifiedPartial: true);
+        check(unsafePartial.Bikes == 0 && unsafePartial.Pending, "An empty station still waits when the pickup route is unverified");
+        check(!DistributionPolicy.CanReceiveLoad(8,2)&&!DistributionPolicy.CanReceiveLoad(8,4)&&DistributionPolicy.CanReceiveLoad(8,8),"A commit must fit its selected batch, even if a smaller batch could be chosen");
         check(!DistributionPolicy.CanReceiveLoad(8,DistributionPolicy.ReceivingSlots(20,12,1,4)),"Other inbound claims consume native receiving space");
         var book=new CollectionWaitBook();
         var group=book.Observe(new[]{"a","b"});
@@ -67,8 +84,13 @@ internal static class LocalCollectionTests
                 "Establish returned bikes at remote racks");
         check(busy.Inventory.TryReserveInbound("batch",8)&&fleets.TryReserveIdle(busy,idle[0],"new-rider",out _),
             "Reoffer a remote idle bike while eight inbound bikes are travelling");
+        check(busy.Inventory.Offered==1 && busy.Inventory.DeliverySlotsFor("batch")==8 &&
+            busy.Inventory.ResizeInbound("batch",8) && fleets.CanDeliverBatch(cargo,busy,"batch"),
+            "Reoffering a bike at its rack leaves all eight receiving docks reserved for the van");
+        check(fleets.Release(busy,idle[1]) && busy.Inventory.Stored==1,
+            "Simulate an actual stock return while a full van is on the road");
         check(busy.Inventory.DeliverySlotsFor("batch")==7&&!busy.Inventory.ResizeInbound("batch",8)&&
-            !fleets.CanDeliverBatch(cargo,busy,"batch")&&source.Inventory.Cargo==8&&busy.Inventory.Stored==0,
+            !fleets.CanDeliverBatch(cargo,busy,"batch")&&source.Inventory.Cargo==8&&busy.Inventory.Stored==1,
             "Subtract other claims before clamping so the entire load stays aboard");
         check(fleets.CanDeliverBatch(cargo,target,"batch"),"Complete manifest is valid before first transfer");
         check(!fleets.CanDeliverBatch(cargo.Concat(new[]{cargo[0]}).ToArray(),target,"batch"),"Duplicate cargo cannot pass preflight");

@@ -30,6 +30,7 @@ internal static class CustodyProbePolicy
         e.Enabled&&e.Retain&&e.Selected&&e.Rented&&!e.Returning&&e.BikeLive&&
         e.Parked&&e.ParkingLaneLive&&e.RackParking&&!e.ParkingCorrection&&!e.PlacementPending&&
         e.OwnerPaired&&e.PassengerCountKnown&&e.PassengerCount==0;
+    public static bool NeedsCustodySnapshot(bool atHome, bool goingHome, bool guarded) => atHome || (goingHome && !guarded);
     public static bool NeedsFullHomeCheck(bool homewardObserved,bool goingHome,bool parked) => parked&&(homewardObserved||goingHome);
     public static bool CanProtectHomebound(CustodyProbeEvidence e, bool goingHome, bool targetHome, bool diverted) =>
         e.Enabled && e.Retain && e.Selected && e.Rented && !e.Returning && e.BikeLive &&

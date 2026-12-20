@@ -63,12 +63,15 @@ public partial class BikeshareStationPrefabSystem : GameSystemBase
             _registered.Add(source.name);
             _variants.Add(clone);
             var localization = GameManager.instance.localizationManager;
-            var labels = new MemorySource(new Dictionary<string, string>
+            foreach (var locale in localization.GetSupportedLocales())
             {
-                [$"Assets.NAME[{name}]"] = station.DisplayName,
-                [$"Assets.DESCRIPTION[{name}]"] = station.Description
-            });
-            foreach (var locale in localization.GetSupportedLocales()) localization.AddSource(locale, labels);
+                var labels = new MemorySource(new Dictionary<string, string>
+                {
+                    [$"Assets.NAME[{name}]"] = CityBikesLocale.Text(locale,"station."+station.SourceName,station.DisplayName),
+                    [$"Assets.DESCRIPTION[{name}]"] = CityBikesLocale.Text(locale,station.SourceName.StartsWith("BicycleStorage")?"station.StorageDescription":"station.HubDescription",station.Description)
+                });
+                localization.AddSource(locale, labels);
+            }
             Mod.Log.Info($"Registered {name} from {source.name} ({clone.m_LotWidth}x{clone.m_LotDepth} cells).");
         }
     }

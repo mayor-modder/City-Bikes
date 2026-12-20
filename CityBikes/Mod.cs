@@ -27,9 +27,12 @@ public class Mod : IMod
         updateSystem.UpdateBefore<RackReturnPathSystem, Game.Simulation.PathfindSetupSystem>(SystemUpdatePhase.MainLoop);
         updateSystem.UpdateBefore<SharedRentalSection, Game.UI.InGame.SelectedInfoUISystem>(SystemUpdatePhase.UIUpdate);
         updateSystem.UpdateBefore<BikeInventorySection, Game.UI.InGame.SelectedInfoUISystem>(SystemUpdatePhase.UIUpdate);
+        updateSystem.UpdateAt<CityBikesPanelUISystem>(SystemUpdatePhase.UIUpdate);
         updateSystem.UpdateBefore<BikeshareStationPrefabSystem, PrefabInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
         updateSystem.UpdateBefore<HeavyCollectorPrefabSystem, PrefabInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
         updateSystem.UpdateBefore<VanProbePrefabSystem, PrefabInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
+        updateSystem.UpdateBefore<InterruptedRentalSystem, Game.Simulation.PersonalCarAISystem>(SystemUpdatePhase.GameSimulation);
+        updateSystem.UpdateBefore<DepartingBorrowerSystem, Game.Citizens.HouseholdAndCitizenRemoveSystem>(SystemUpdatePhase.Modification2);
         updateSystem.UpdateBefore<BikeshareProbeSystem, Game.Simulation.ResidentAISystem>(SystemUpdatePhase.GameSimulation);
         updateSystem.UpdateBefore<DistributionVanSystem, Game.Simulation.CarNavigationSystem>(SystemUpdatePhase.GameSimulation);
         if(CityBikesDiagnostics.DevelopmentBuild) updateSystem.UpdateBefore<VanProbeSystem, Game.Simulation.CarNavigationSystem>(SystemUpdatePhase.GameSimulation);

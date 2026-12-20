@@ -7,6 +7,29 @@ internal static class CollectionRoutePlannerTests
     public static void Run(Action<bool,string> check)
     {
         var depot=new CollectionStop(-1,0,0,0);
+        // A rack and a donor can share a lane already pinned by a third vehicle.
+        // Recheck it on every poll, including the planner's remembered best route.
+        var curbStops = new[] {new CollectionStop(1,1,0,8), new CollectionStop(2,2,0,7), new CollectionStop(3,3,0,1)};
+        var curbWindow = new CollectionSeedSearch();
+        bool busy = false, alternateBusy = false, pricedBlocked = false;
+        bool Available(int stop) => stop == 3 ? !alternateBusy : !busy;
+        float CurbCost(int a,int b)
+        {
+            if ((a > 0 && !Available(a)) || (b > 0 && !Available(b))) pricedBlocked = true;
+            return 10;
+        }
+        CollectionPlan CurbPoll(uint frame) => CollectionRoutePlanner.Plan(curbStops,depot,depot,8,1,false,CurbCost,
+            seedWindow:curbWindow,frame:frame,preferVerifiedPartial:true,pickupAvailable:Available);
+        check(CurbPoll(0).Bikes == 8,"An open lane permits the full pickup");
+        busy = true;
+        var alternate = CurbPoll(512);
+        check(alternate.Bikes == 1 && alternate.Stops.SequenceEqual(new[]{3}) && !pricedBlocked,
+            "A new lane reservation blocks both cached pickups before costing, leaving a legal partial");
+        alternateBusy = true;
+        check(CurbPoll(1024).Bikes == 0 && !pricedBlocked,"No pickup dispatches when every lane is in use");
+        busy = false;
+        check(CurbPoll(1536).Bikes == 8,"A freed lane is eligible again without rebuilding the draft");
+
         var seeds=Enumerable.Range(1,7).Select(i=>new CollectionStop(i,i,0,8)).ToArray();
         var window=new CollectionSeedSearch();
         float AcrossRiver(int a,int b)=>(a>0&&a<7)||(b>0&&b<7)?float.PositiveInfinity:10;
@@ -151,8 +174,8 @@ internal static class CollectionRoutePlannerTests
         check(inventory.TryReserveInbound("round",19)&&inventory.ResizeInbound("round",21)&&inventory.Inbound==21,"Top-up expands exactly one inbound reservation");
         check(!inventory.ResizeInbound("round",31)&&inventory.Inbound==21,"Failed resize preserves the original inbound reservation");
         check(inventory.ResizeInbound("round",8)&&inventory.Inbound==8,"Partial reservations shrink receiving claims");
-        var dense=CollectionRoutePlanner.Plan(new[]{new CollectionStop(1,10,0,120)},depot,depot,90,32,false,Direct);
-        check(dense.Bikes==90,"Truck manifest never exceeds 90 even at a dense stop");
+        var dense=CollectionRoutePlanner.Plan(new[]{new CollectionStop(1,10,0,150)},depot,depot,120,32,false,Direct);
+        check(dense.Bikes==120,"Truck manifest can reserve 120 and never exceeds that limit at a dense stop");
         check(CollectionRoutePlanner.Plan(observed,depot,depot,7,32,false,Direct).Bikes==7,"Receiving slots can constrain the manifest below vehicle size");
         check(CollectionRoutePlanner.Plan(observed,depot,depot,90,1,false,Direct).Stops.Count==1,"Stop budget bounds a route");
         var pending=CollectionRoutePlanner.Plan(observed,depot,depot,90,32,false,(a,b)=>b==2?float.NaN:Direct(a,b));
@@ -164,7 +187,7 @@ internal static class CollectionRoutePlannerTests
         var topup=CollectionRoutePlanner.Plan(new[]{new CollectionStop(3,1000,0,1)},depot,depot,71,32,false,Direct,4500,true);
         check(CollectionRoutePlanner.Plan(observed,depot,depot,90,32,false,Direct,0,true).Bikes==0,"Exhausted route budget cannot add any pickups");
         check(topup.Bikes==0,"A loaded truck does not start a distant one-bike top-up");
-        check(DistributionPolicy.CollectorCapacity(452,true,8)==90,"New large-station trucks have 90 capacity");
+        check(DistributionPolicy.CollectorCapacity(452,true,8)==120,"New large-station trucks have 120 capacity");
         check(!DistributionPolicy.UseHeavy(8,8)&&DistributionPolicy.UseHeavy(9,8),"Eight actually reserved bikes use a van; nine use a truck");
         check(!DistributionPolicy.UseHeavy(4,8),"Partial reservations downgrade to van size");
     }

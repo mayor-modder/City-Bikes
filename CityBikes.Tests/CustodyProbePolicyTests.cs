@@ -22,6 +22,18 @@ internal static class CustodyProbePolicyTests
         check(!CustodyProbePolicy.NeedsFullHomeCheck(false,false,true),"parked intermediate stop avoids full home snapshot");
         check(!CustodyProbePolicy.NeedsFullHomeCheck(true,true,false),"moving bike avoids full home snapshot");
         check(CustodyProbePolicy.NeedsFullHomeCheck(false,true,true),"newly homebound parked bike still gets immediate protection");
+        for (int flags = 0; flags < 8; flags++)
+        {
+            var e = Completed();
+            e.AtHome = (flags & 1) != 0;
+            bool goingHome = (flags & 2) != 0;
+            e.NativeHomeTarget = (flags & 4) != 0;
+            bool mayAct = CustodyProbePolicy.BlockReason(e).Length == 0 ||
+                (!e.NativeHomeTarget && CustodyProbePolicy.CanProtectHomebound(e, goingHome, true, false));
+            check(!mayAct || CustodyProbePolicy.NeedsCustodySnapshot(e.AtHome, goingHome, e.NativeHomeTarget),
+                "skipping the snapshot cannot miss a doorstep handoff or homeward protection");
+        }
+        check(!CustodyProbePolicy.NeedsCustodySnapshot(false, true, true), "protected renter walking home skips diagnostic snapshot");
         var transitRenter=Completed();transitRenter.AtHome=false;transitRenter.HomewardObserved=false;transitRenter.ActorInVehicle=true;
         check(CustodyProbePolicy.CanProtectRack(transitRenter),"Empty rack-parked rental stays protected while its renter takes transit");
         check(CustodyProbePolicy.BlockReason(transitRenter)!="","Protecting a parked rental never releases it during a temporary stop");

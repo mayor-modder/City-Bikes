@@ -5,7 +5,7 @@ public sealed class DistributionSettings
 {
     public bool enabled = true;
     public int nightStart = 1, nightEnd = 5, shortagePercent = 20, dayTargetPercent = 60, nightTargetPercent = 80;
-    public int vanCapacity = 8, maxStops = 8, maxVans = 8, vansPerStation = 1;
+    public int vanCapacity = DistributionPolicy.DefaultVanCapacity, maxStops = 8, maxVans = 8, vansPerStation = 1;
     public int partialWaitMinutes=5, localityMetres=750, tripBudgetMetres=2500, fallbackMetres=1500;
     public void SetLocalDefaults(){partialWaitMinutes=5;localityMetres=750;tripBudgetMetres=2500;fallbackMetres=1500;}
     public bool fundLegacyStations = false;

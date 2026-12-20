@@ -145,7 +145,7 @@ public partial class BikeshareProbeSystem
         if (!_fleets.Deliver(_collectionLease.Station.Fleet, _collectionLease.Id, _collectionDestination.Fleet))
         { reason = "Atomic fleet transfer was rejected."; return false; }
         RemoveCustodian(_collectionLease);
-        _providerLeases.Remove(_collectionLease.Id);
+        RemoveProviderLease(_collectionLease);
         WriteProviderReceipt(_collectionLease, "delivery", _collectionDestination);
         WriteProviderLedger(_collectionLease.Station, frame, "provider_ledger_checkpoint");
         if (_collectionDestination != _collectionLease.Station)

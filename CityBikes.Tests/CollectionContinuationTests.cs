@@ -12,6 +12,7 @@ public partial class BikeshareProbeSystem
     private readonly Dictionary<string,ProviderLease> _providerLeases=new();
     private Func<DistributionTour,uint,bool> _testTopUp=(_,_)=>false;
     private int _testFailureCalls,_testDeliveries,_testRecoveryCalls,_testPlanningCalls;
+    private static bool IsActiveRide(ProviderLease lease) => lease.ServiceState == 0 && lease.Rented;
     private static bool Live(Entity entity)=>entity.Index!=0;
     private static Entity PickupTarget(ProviderLease lease)=>lease.Target;
     private static bool RemainingCollectionFits(DistributionTour tour,DistributionVanSystem transport,uint frame,out bool pending)
@@ -47,6 +48,33 @@ public partial class BikeshareProbeSystem
     }
     public static void TestPickupContinuation(Action<bool,string> check)
     {
+        var small = new DistributionTour { State=3, Heavy=true, Capacity=90 };
+        check(!CargoDepotPolicy.TryUseVan(small,9,8) && small.Heavy, "never shrink a loaded manifest below its cargo");
+        check(CargoDepotPolicy.TryUseVan(small,2,8) && !small.Heavy && small.Capacity==8, "a small recovery uses a van");
+        var active = new DistributionTour { State=1, Heavy=true, Capacity=120 };
+        check(!CargoDepotPolicy.TryUseVan(active,1,8) && active.Heavy, "never resize a live delivery");
+        small.FailedRecoveryAt=100;
+        small.FailedRecoveryDepot="bad";
+        check(!CargoDepotPolicy.CanTryDepot(small,"bad",500) && CargoDepotPolicy.CanTryDepot(small,"alternate",500) &&
+            CargoDepotPolicy.CanTryDepot(small,"bad",100+CargoDepotPolicy.RouteEstimateLifetime),
+            "a failed departure lets alternatives try before retrying");
+        check(!CargoDepotPolicy.MayUseDock(1,1,10,16,512,512) && CargoDepotPolicy.MayUseDock(2,1,10,16,512,512),
+            "hold only the docks needed by a waiting load");
+        check(CargoDepotPolicy.MayUseDock(1,1,2,16,512,512) && CargoDepotPolicy.MayUseDock(1,1,10,16,6144,6144) &&
+            CargoDepotPolicy.MayUseDock(1,1,10,16,2048,512) && !CargoDepotPolicy.MayUseDock(0,1,0,16,3072,3072),
+            "empty stations, recovery timeouts and stale plans release priority without creating space");
+        // Several hundred reconciliations may precede the next dispatch tick.
+        // Keep a path open for a full van while always filling an empty station.
+        var credited = 0;
+        for (uint frame=720; frame<1232; frame++)
+            if (CargoDepotPolicy.MayUseDock(16-credited,8,credited,16,frame,720)) credited++;
+        check(credited==8, "early missing credits cannot consume the last eight planned docks");
+        check(!CargoDepotPolicy.MayUseDock(8,8,8,16,8100,8000,8000) &&
+            CargoDepotPolicy.MayUseDock(8,8,8,16,14144,14144,8000),
+            "use a complete planning window even when the save is opened near the end of an interval");
+        for (uint frame=6144; frame<6172; frame++)
+            if (CargoDepotPolicy.MayUseDock(16-credited,8,credited,16,frame,6144)) credited++;
+        check(credited==16, "an unreachable cargo load cannot hold the docks indefinitely");
         var ranked = new List<string>{"original","nearby","pending","reachable"};
         var attempts = new List<string>();
         var recoveryTour = new DistributionTour();
@@ -170,6 +198,16 @@ public partial class BikeshareProbeSystem
         check(restored._providerLeases.Values.Count(l=>l.ServiceState==4)==7,"Planning reload keeps the same seven loaded claims");
 
         (service,tour,transport)=FailedLastPickup();
+        tour.Index=tour.Assets.Count;
+        transport.StreetLoadingStop=true;
+        transport.Trip.State=2;
+        service._testTopUp=(t,frame)=>{t.RetryAt=frame+128;return true;};
+        service.NextPickup(tour,transport,1000);
+        check(tour.State==1&&!tour.PickupPlanning&&service._testPlanningCalls==0&&service._testDeliveries==1,
+            "A curbside van delivers its partial load without waiting for optional pickup estimates");
+        check(service.Cargo(tour).Count==7,"Departing the curb keeps every physically loaded credit");
+
+        (service,tour,transport)=FailedLastPickup();
         tour.LocalRound=false;tour.ExtraBatches=2;
         service.ResumeTourWork(tour,transport.Trip,transport,1000);
         check(tour.State==1&&!tour.PickupPlanning,"A draining legacy manifest does not remain in pickup planning");
@@ -178,6 +216,9 @@ public partial class BikeshareProbeSystem
 
 internal sealed class ProviderLease
 {
+    public bool Rented;
+    public InterruptedParking ParkingCheck;
+    public string RecoveryKind="";
     public int ServiceState;
     public string Operation="";
     public Entity Target;
@@ -192,6 +233,8 @@ public sealed class DistributionVanSystem
     internal DistributionTrip Trip=new();
     internal int Routes;
     internal Entity Target;
+    internal bool StreetLoadingStop;
+    internal bool AtStreetLoadingStop(DistributionTrip trip)=>StreetLoadingStop;
     internal DistributionTrip? Get(string id)=>Trip;
     internal bool AtPickup(DistributionTrip trip,Entity target)=>false;
     internal bool Route(string id,Entity target){Routes++;Target=target;Trip.State=1;return true;}

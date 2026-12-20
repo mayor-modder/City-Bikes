@@ -31,9 +31,13 @@ internal sealed class DistributionTrip
     public bool DisplayedName;
     public int State; // 0 prepath, 1 driving, 2 arrived, 3 failed, 4 deleting
     public bool EndpointValid, Spawned, Reload;
+    public bool ObsoleteRetryUsed; // Per native route leg, independent of the street and movement deadlines.
     public int EndpointPathLength;
     public float2 EndpointInterval;
     public readonly VanProgressWatchdog Progress = new VanProgressWatchdog();
+    public readonly LoadingDwell StreetDwell = new LoadingDwell();
+    public uint? PickupStarted;
+    public CollectionAnchor? LoadingAnchor;
 }
 public struct CityBikesVan : IComponentData, ISerializable
 {
@@ -59,18 +63,25 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
     private Entity _prefab;
     private bool _legacyCleaned;
     internal long DeferredPendingUpdates { get; private set; }
+    internal long BusyPickupChecks { get; private set; }
     internal IEnumerable<DistributionTrip> Trips => _trips.Values;
     internal DistributionTrip? Get(string id) => _trips.TryGetValue(id, out var trip) ? trip : null;
-    public override int GetUpdateInterval(SystemUpdatePhase phase) => 16;
+    private const int UpdateInterval = 16;
+    internal static readonly uint StreetStopLimit = (uint)TimeSystem.kTicksPerDay / 480;
+    internal static readonly uint PickupWaitLimit = (uint)TimeSystem.kTicksPerDay / 720;
+    public override int GetUpdateInterval(SystemUpdatePhase phase) => UpdateInterval;
     protected override void OnCreate()
     {
         base.OnCreate();
         _simulation = World.GetOrCreateSystemManaged<SimulationSystem>();
         _paths = World.GetOrCreateSystemManaged<PathfindSetupSystem>();
+        _recoveryCarLanes = GetEntityQuery(ComponentType.ReadOnly<Game.Net.CarLane>(),
+            ComponentType.ReadOnly<Curve>(), ComponentType.ReadOnly<Owner>(),
+            ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Game.Tools.Temp>());
         _prefabs = World.GetOrCreateSystemManaged<VanProbePrefabSystem>();
     }
     protected override void OnGamePreload(Colossal.Serialization.Entities.Purpose purpose, GameMode mode)
-    { base.OnGamePreload(purpose, mode); _trips.Clear(); ResetCollectionCosts(); _prefab = Entity.Null; _legacyCleaned=false; DeferredPendingUpdates=0; }
+    { base.OnGamePreload(purpose, mode); _trips.Clear(); _stationStops.Clear(); _recoveryLaneRetry.Clear(); _cargoWitnesses.Clear(); ResetCollectionCosts(); _prefab = Entity.Null; _legacyCleaned=false; DeferredPendingUpdates=0; BusyPickupChecks=0; }
     public void SetDefaults(Context context) => _trips.Clear();
     private bool Live(Entity e) => e != Entity.Null && EntityManager.Exists(e) && !EntityManager.HasComponent<Deleted>(e);
     private bool OwnVan(DistributionTrip t) => Live(t.Van) && EntityManager.HasComponent<CityBikesVan>(t.Van) &&
@@ -80,7 +91,14 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
     {
         if (_trips.ContainsKey(id) || !Live(source) || !Live(target) || !ReadyVehicle(heavy,out _)) return false;
         var trip = new DistributionTrip { Id = id, Source = source, Target = target, Heavy=heavy, Token = Guid.NewGuid().GetHashCode() };
-        _trips.Add(id, trip); Queue(trip, false); return true;
+        _trips.Add(id, trip);
+        Queue(trip, false);
+        if (trip.Request != Entity.Null) return true;
+        // Setup failed before a path request or a vehicle existed. Let the
+        // caller undo reservations without reporting a dispatched collector.
+        _trips.Remove(id);
+        if (CityBikesDiagnostics.Enabled) Mod.Log.Info($"City Bikes dispatch declined before departure: {trip.Error}");
+        return false;
     }
     internal bool Route(string id, Entity target)
     {
@@ -88,6 +106,7 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
         if (t == null || !OwnVan(t) || !Live(target) || t.State == 4) return false;
         t.Target = target; t.State = 1; t.Error = ""; Queue(t, true); return true;
     }
+#if CITYBIKES_DEVELOPMENT
     // Explicitly armed disposable-city fault probe; never touches an unmarked vehicle.
     internal bool InjectFailure(string id, bool loseVan)
     {
@@ -96,6 +115,7 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
         if(loseVan) DeleteAssembly(t);
         Fail(t,loseVan?"Test: owned service van removed":"Test: native route failure"); return true;
     }
+#endif
     internal void ShowVehicleName(string id)
     {
         var trip=Get(id);if(trip==null||!OwnVan(trip)||trip.DisplayedName)return;
@@ -127,11 +147,13 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
             m_Weights = new PathfindWeights(1,1,1,1), m_Methods = PathMethod.Road,
             m_IgnoredRules = VehicleUtils.GetIgnoredPathfindRules(car) };
     }
-    private void Queue(DistributionTrip t, bool existing)
+    private void Queue(DistributionTrip t, bool existing, bool retryObsolete = false)
     {
         if(!ReadyVehicle(t.Heavy,out var vehiclePrefab)){Fail(t,"Collector prefab unavailable");return;}
-        t.Started = _simulation.frameIndex; t.EndpointValid = false;
-        if(!SetupLoadingPoint(t,out var loadingTarget)){Fail(t,EntityManager.HasComponent<CityBikesRecoveryPoint>(t.Target)?"No verified local driving lane within 3m of saved cargo":"No connected local-road loading point within 200m walk");return;}
+        if (!retryObsolete) t.Started = _simulation.frameIndex;
+        t.ObsoleteRetryUsed = retryObsolete;
+        t.EndpointValid = false; t.LoadingAnchor = null;
+        if (!SetupLoadingPoint(t, out var loadingTarget)) { RejectLoadingEndpoint(t, "No verified loading stop"); return; }
         t.TargetPosition = EntityManager.GetComponentData<Transform>(t.Target).m_Position;
         // Native building/access-lane targets already identify the connected road.
         // A spatial fallback adds unrelated nearby roads, even when native access succeeded.
@@ -159,35 +181,14 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
         }
         _paths.AddQueueWriter(default);
     }
-    private bool RelatedToRoad(Entity lane, Entity road)
+    private bool TryStationAccess(Entity station,out Entity road,out float3 access,out float frontDistance,out float width,out float rise)
     {
-        for (var n=0;n<12 && Live(lane);n++)
-        {
-            if (lane == road) return true;
-            if (EntityManager.HasComponent<Game.Net.Edge>(road))
-            {
-                var access = EntityManager.GetComponentData<Game.Net.Edge>(road);
-                if (lane == access.m_Start || lane == access.m_End) return true;
-                if (EntityManager.HasComponent<Game.Net.Edge>(lane))
-                {
-                    var actual = EntityManager.GetComponentData<Game.Net.Edge>(lane);
-                    if (actual.m_Start == access.m_Start || actual.m_Start == access.m_End ||
-                        actual.m_End == access.m_Start || actual.m_End == access.m_End) return true;
-                }
-            }
-            if (!EntityManager.HasComponent<Owner>(lane)) return false;
-            var parent = EntityManager.GetComponentData<Owner>(lane).m_Owner;
-            if (parent == lane) return false; lane = parent;
-        }
-        return false;
-    }
-    private bool TryStationAccess(Entity station,out Entity road,out float3 access,out float frontDistance,out float width)
-    {
-        road=Entity.Null;access=default;frontDistance=width=-1;
+        road=Entity.Null;access=default;frontDistance=width=-1;rise=float.NaN;
         if(!Live(station)||!EntityManager.HasComponent<Game.Buildings.Building>(station)||
             !EntityManager.HasComponent<Transform>(station)||!EntityManager.HasComponent<PrefabRef>(station))return false;
         var building=EntityManager.GetComponentData<Game.Buildings.Building>(station);road=building.m_RoadEdge;
-        if(!Live(road)||!EntityManager.HasComponent<Curve>(road)||!EntityManager.HasComponent<Game.Net.Edge>(road))return false;
+        if(!Live(road)||!EntityManager.HasComponent<Curve>(road)||!EntityManager.HasComponent<Game.Net.Edge>(road)||
+            !math.isfinite(building.m_CurvePosition)||building.m_CurvePosition<0||building.m_CurvePosition>1)return false;
         var edge=EntityManager.GetComponentData<Game.Net.Edge>(road);
         if(!Live(edge.m_Start)||!Live(edge.m_End))return false;
         access=MathUtils.Position(EntityManager.GetComponentData<Curve>(road).m_Bezier,building.m_CurvePosition);
@@ -196,79 +197,130 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
         var front=Game.Buildings.BuildingUtils.CalculateFrontPosition(EntityManager.GetComponentData<Transform>(station),
             EntityManager.GetComponentData<BuildingData>(prefab).m_LotSize.y);
         frontDistance=math.distance(front,access);
-        if(EntityManager.HasComponent<Composition>(road))
-        {
-            var composition=EntityManager.GetComponentData<Composition>(road).m_Edge;
-            if(Live(composition)&&EntityManager.HasComponent<NetCompositionData>(composition))width=EntityManager.GetComponentData<NetCompositionData>(composition).m_Width;
-        }
-        if(width<0&&EntityManager.HasComponent<PrefabRef>(road))
-        {
-            var roadPrefab=EntityManager.GetComponentData<PrefabRef>(road).m_Prefab;
-            if(Live(roadPrefab)&&EntityManager.HasComponent<NetGeometryData>(roadPrefab))width=EntityManager.GetComponentData<NetGeometryData>(roadPrefab).m_DefaultWidth;
-        }
+        rise=front.y-access.y;
+        width = RoadWidth(road);
         return DistributionPolicy.ValidStationAccess(frontDistance,width);
     }
-    internal bool StationRoadAccess(Entity station,out float distance,out float width) => TryStationAccess(station,out _,out _,out distance,out width);
-    private bool StationEndpointValid(Entity station, Entity lane, float3 point)
+    internal string StationRoadAccess(Entity station, out float distance, out float width, out float walk)
     {
-        if(!TryStationAccess(station,out var road,out var access,out _,out _))return false;
-        return DistributionPolicy.ValidRoadAccess(false, RelatedToRoad(lane,road), math.distance(point,access));
+        TryStationAccess(station, out _, out _, out distance, out width, out _);
+        walk = -1;
+        if (!PlannedStationStop(station, out var stop)) return "none";
+        walk = stop.Walk;
+        return stop.OnFoot ? "walk" : "direct";
     }
-    private bool CaptureEndpoint(DistributionTrip t, Entity owner)
+
+    internal bool StationFitsTruck(Entity station) =>
+        PlannedStationStop(station, out var stop) && stop.FitsTruck;
+
+    internal bool CanDispatchFrom(Entity station) =>
+        PlannedStationStop(station, out var stop) && !stop.OnFoot;
+
+    // A null tour asks only about permanent access. An empty ID means a proposed new visit.
+    internal bool StationHasLoadingStop(Entity station, string? visitingTour = null) =>
+        PlannedStationStop(station, out var stop) &&
+        (visitingTour == null || LoadingLaneAvailable(Get(visitingTour), stop.Lane));
+
+    private bool StationEndpointValid(DistributionTrip trip, Entity station)
+    {
+        // Rebuild the entire approach at arrival, including the pedestrian
+        // connection. A cached road position cannot authorize a delivery.
+        if (!PlannedLoadingEndpoint(trip) || !TryStationLoadingStop(station, out var stop) ||
+            stop.Lane != trip.EndpointLane || trip.Heavy && !stop.FitsTruck) return false;
+        return DistributionPolicy.ValidLoadingAccess(false, true, stop.Walk + math.distance(trip.Endpoint, stop.Position));
+    }
+
+    private bool CaptureEndpoint(DistributionTrip trip, Entity owner)
     {
         var path = EntityManager.GetBuffer<PathElement>(owner);
-        t.EndpointPathLength=path.Length;
-        for(var n=path.Length-1;n>=0;n--)
-        {
-            var e=path[n];
-            if(!Live(e.m_Target)||!EntityManager.HasComponent<Game.Net.CarLane>(e.m_Target)||!EntityManager.HasComponent<Curve>(e.m_Target)) continue;
-            t.EndpointLane=e.m_Target;t.EndpointInterval=e.m_TargetDelta;
-            t.Endpoint=MathUtils.Position(EntityManager.GetComponentData<Curve>(e.m_Target).m_Bezier,e.m_TargetDelta.y);
-            if (!math.all(math.isfinite(t.Endpoint))) return false;
-            if(EntityManager.HasComponent<Game.Buildings.Building>(t.Target))
-            {
-                var building=EntityManager.GetComponentData<Game.Buildings.Building>(t.Target);
-                if(!StationEndpointValid(t.Target,t.EndpointLane,t.Endpoint)) return false;
-            }
-            else if(EntityManager.HasComponent<ParkedCar>(t.Target))
-            {if(!PickupAccessProof(t,t.Target,out _,out _))return false;}
-            else if(EntityManager.HasComponent<CityBikesRecoveryPoint>(t.Target))
-            {if(!RecoveryAccessProof(t))return false;}
-            else if(math.distance(t.Endpoint,t.TargetPosition)>30) return false;
-            t.EndpointValid=true; return true;
-        }
-        return false;
+        trip.EndpointPathLength = path.Length;
+        if (path.Length == 0) return false;
+        var last = path[path.Length - 1];
+        trip.EndpointLane = last.m_Target;
+        trip.EndpointInterval = last.m_TargetDelta;
+        if (!LoadingGeometry(trip.EndpointLane, trip.EndpointInterval.y, out trip.Endpoint, trip.Heavy)) return false;
+        trip.EndpointValid = EntityManager.HasComponent<Game.Buildings.Building>(trip.Target) ? StationEndpointValid(trip, trip.Target) :
+            EntityManager.HasComponent<ParkedCar>(trip.Target) ? PickupAccessProof(trip, trip.Target, out _, out _) :
+            EntityManager.HasComponent<CityBikesRecoveryPoint>(trip.Target) && RecoveryAccessProof(trip);
+        if (trip.EndpointValid && TryCollectionAnchor(trip.Target, out var anchor) &&
+            anchor.RoadLane == trip.EndpointLane && math.distancesq(anchor.Position, trip.Endpoint) < 1f)
+            trip.LoadingAnchor = anchor;
+        return trip.EndpointValid;
     }
-    internal bool Arrived(DistributionTrip t)
-    {
-        if(t.State!=2||!Live(t.Van)||!Live(t.Target)||!Live(t.EndpointLane)||!t.EndpointValid) return false;
-        var lane=EntityManager.GetComponentData<CarCurrentLane>(t.Van);
-        var path=EntityManager.GetComponentData<PathOwner>(t.Van);
-        var associated=true;
-        if(EntityManager.HasComponent<Game.Buildings.Building>(t.Target))
-            associated=StationEndpointValid(t.Target,t.EndpointLane,t.Endpoint);
-        else if(EntityManager.HasComponent<ParkedCar>(t.Target))associated=PickupAccessProof(t,t.Target,out _,out _);
-        else if(EntityManager.HasComponent<CityBikesRecoveryPoint>(t.Target))associated=RecoveryAccessProof(t);
-        var blocked=(path.m_State & (PathFlags.Pending|PathFlags.Failed|PathFlags.Stuck|PathFlags.Obsolete))!=0;
-        return DistributionPolicy.ValidArrival(associated && !blocked, VehicleUtils.PathEndReached(lane),
-            math.distance(EntityManager.GetComponentData<Transform>(t.Van).m_Position,t.Endpoint),
-            math.distance(EntityManager.GetComponentData<Transform>(t.Target).m_Position,t.TargetPosition));
-    }
+
+    internal bool Arrived(DistributionTrip trip) => AtPickup(trip, trip.Target);
+
     internal bool AtPickup(DistributionTrip trip, Entity target)
     {
-        if (trip.State != 2 || !Live(trip.Van) || !Live(target) || !trip.EndpointValid || !Live(trip.EndpointLane)) return false;
+        if (trip.State != 2 || !OwnVan(trip) || !Live(target) || !trip.EndpointValid ||
+            !EntityManager.HasComponent<CarCurrentLane>(trip.Van) || !EntityManager.HasComponent<PathOwner>(trip.Van) ||
+            !EntityManager.HasComponent<Transform>(trip.Van) || !EntityManager.HasComponent<Transform>(target)) return false;
         var lane = EntityManager.GetComponentData<CarCurrentLane>(trip.Van);
         var path = EntityManager.GetComponentData<PathOwner>(trip.Van);
-        if (!VehicleUtils.PathEndReached(lane) || (path.m_State & (PathFlags.Pending | PathFlags.Failed | PathFlags.Stuck | PathFlags.Obsolete)) != 0) return false;
         var position = EntityManager.GetComponentData<Transform>(trip.Van).m_Position;
-        if (math.distance(position, trip.Endpoint) > 30) return false;
-        if (EntityManager.HasComponent<Game.Buildings.Building>(target))
-            return StationEndpointValid(target, trip.EndpointLane, trip.Endpoint) &&
-                (target != trip.Target || math.distance(EntityManager.GetComponentData<Transform>(target).m_Position, trip.TargetPosition) <= 1);
-        if(EntityManager.HasComponent<ParkedCar>(target))return PickupAccessProof(trip,target,out _,out _);
-        if(EntityManager.HasComponent<CityBikesRecoveryPoint>(target))return target==trip.Target&&RecoveryAccessProof(trip);
-        return math.distance(position, EntityManager.GetComponentData<Transform>(target).m_Position) <= 30;
+        if (!VehicleUtils.PathEndReached(lane) ||
+            (path.m_State & (PathFlags.Pending | PathFlags.Failed | PathFlags.Stuck | PathFlags.Obsolete)) != 0 ||
+            !VehicleAtLoadingEndpoint(trip, lane.m_Lane, position)) return false;
+        if (target == trip.Target && math.distance(EntityManager.GetComponentData<Transform>(target).m_Position, trip.TargetPosition) > 1)
+            return false;
+        if (EntityManager.HasComponent<Game.Buildings.Building>(target)) return StationEndpointValid(trip, target);
+        if (EntityManager.HasComponent<ParkedCar>(target)) return PickupAccessProof(trip, target, out _, out _);
+        return target == trip.Target && EntityManager.HasComponent<CityBikesRecoveryPoint>(target) && RecoveryAccessProof(trip);
     }
+
+    internal bool AtStreetLoadingStop(DistributionTrip trip) =>
+        trip.State == 2 && OnStreetAtPathEnd(trip);
+
+    internal bool AtRecordedLoadingPoint(DistributionTrip trip)
+    {
+        if (trip.State != 2 || !trip.EndpointValid || !OwnVan(trip) ||
+            !EntityManager.HasComponent<CarCurrentLane>(trip.Van) ||
+            !EntityManager.HasComponent<Transform>(trip.Van)) return false;
+        var lane = EntityManager.GetComponentData<CarCurrentLane>(trip.Van);
+        return VehicleUtils.PathEndReached(lane) && VehicleAtLoadingEndpoint(trip, lane.m_Lane,
+            EntityManager.GetComponentData<Transform>(trip.Van).m_Position);
+    }
+
+    private bool OnStreetAtPathEnd(DistributionTrip trip)
+    {
+        if (!EntityManager.HasComponent<CarCurrentLane>(trip.Van)) return false;
+        var lane = EntityManager.GetComponentData<CarCurrentLane>(trip.Van);
+        if (!VehicleUtils.PathEndReached(lane) || !Live(lane.m_Lane) ||
+            !EntityManager.HasComponent<Owner>(lane.m_Lane)) return false;
+        var owner = EntityManager.GetComponentData<Owner>(lane.m_Lane).m_Owner;
+        return Live(owner) && (EntityManager.HasComponent<Game.Net.Edge>(owner) ||
+            EntityManager.HasComponent<Game.Net.Node>(owner));
+    }
+
+    private bool RetireVehicleAtUnsafeStop(DistributionTrip trip)
+    {
+        if (!OwnVan(trip) || !EntityManager.HasComponent<CarCurrentLane>(trip.Van) ||
+            !EntityManager.HasComponent<Transform>(trip.Van)) return false;
+        var lane = EntityManager.GetComponentData<CarCurrentLane>(trip.Van);
+        if (!VehicleUtils.PathEndReached(lane)) return false;
+        var position = EntityManager.GetComponentData<Transform>(trip.Van).m_Position;
+        if (!math.all(math.isfinite(position))) return false;
+        if (Live(lane.m_Lane) && EntityManager.HasComponent<Curve>(lane.m_Lane))
+        {
+            var curve = EntityManager.GetComponentData<Curve>(lane.m_Lane);
+            MathUtils.Distance(curve.m_Bezier, position, out var delta);
+            if (OffStreetGeometry(lane.m_Lane, delta, out _, out _, trip.Heavy) ||
+                !trip.Heavy && trip.EndpointValid && trip.State == 2 &&
+                VehicleAtLoadingEndpoint(trip, lane.m_Lane, position)) return false;
+        }
+        trip.LastPosition = position;
+        trip.LastSample = _simulation.frameIndex;
+        // The service retains any manifest at this verified recovery position.
+        DeleteAssembly(trip);
+        return true;
+    }
+
+    private void RejectLoadingEndpoint(DistributionTrip trip, string reason)
+    {
+        if (RetireVehicleAtUnsafeStop(trip)) reason += "; retired at unsafe stop and preserved cargo for recovery";
+        Fail(trip, reason);
+    }
+
     protected override void OnUpdate()
     {
         if(!_prefabs.TryGetReadyPrefab(out _prefab)) return;
@@ -332,10 +384,30 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
         }
         if (Live(t.Van) && !OwnVan(t))
         { t.Van = Entity.Null; Fail(t, "Saved vehicle ownership marker does not match; unrelated entity left untouched"); return; }
+        // Existing saves may contain a collector already stopped in a public lane.
+        if ((t.Reload || t.State == 2 || t.State == 3) && RetireVehicleAtUnsafeStop(t))
+        {
+            t.Reload = false;
+            Fail(t, "Unsafe loading stop retired; cargo retained for recovery");
+            return;
+        }
         // Observe every live owned van, including failed paths awaiting retry. Queue never resets this clock.
         if(OwnVan(t) && EntityManager.HasComponent<Transform>(t.Van))
         {
             var observed=EntityManager.GetComponentData<Transform>(t.Van).m_Position;
+            if (math.all(math.isfinite(observed)))
+            {
+                t.StreetDwell.Observe(frame, OnStreetAtPathEnd(t), observed.x, observed.y, observed.z);
+                // Keep the original deadline even after queuing the next leg.
+                if (t.StreetDwell.Expired(frame, StreetStopLimit, UpdateInterval))
+                {
+                    t.LastPosition = observed;
+                    t.LastSample = frame;
+                    DeleteAssembly(t);
+                    Fail(t, "Street stop reached its three-minute limit; existing cargo retained for recovery");
+                    return;
+                }
+            }
             var positionKnown=t.Progress.Observe(frame,observed.x,observed.y,observed.z);
             var motionKnown=EntityManager.HasComponent<Moving>(t.Van);
             var speedSquared=motionKnown?math.lengthsq(EntityManager.GetComponentData<Moving>(t.Van).m_Velocity):float.NaN;
@@ -416,14 +488,30 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
             if(VehicleUtils.IsStuck(owner)) DeleteAssembly(t);
             Fail(t,VehicleUtils.IsStuck(owner)?"Native vehicle stuck; cargo retained for roadside recovery":"Native path failed");return;
         }
-        if((owner.m_State&(PathFlags.Obsolete|PathFlags.DivertObsolete|PathFlags.CachedObsolete))!=0) { Fail(t,"Native path obsolete");return; }
+        if ((owner.m_State & (PathFlags.Obsolete | PathFlags.DivertObsolete | PathFlags.CachedObsolete)) != 0)
+        {
+            // A freshly spawned car can lose its precomputed path before moving.
+            // Ask native routing once from the live car, preserving the stop and all claims.
+            var action = DistributionPolicy.ObsoleteRoute((owner.m_State & PathFlags.Pending) != 0,
+                VehicleUtils.RequireNewPath(owner), t.ObsoleteRetryUsed, VehicleUtils.PathEndReached(current));
+            if (action == ObsoleteRouteAction.Wait) return;
+            if (action == ObsoleteRouteAction.Replan)
+            {
+                Queue(t, existing: true, retryObsolete: true);
+                if (CityBikesDiagnostics.Enabled && t.State == 1)
+                    Mod.Log.Info($"City Bikes replanned obsolete route: tour={t.Id} target={ProbeJournal.Key(t.Target)} frame={frame}");
+                return;
+            }
+            Fail(t,"Native path obsolete");
+            return;
+        }
         // Native SetupPathfind preserves Updated while setting Pending. The buffer may
         // still describe the previous destination until the replacement result arrives.
         if((owner.m_State&(PathFlags.Updated|PathFlags.Pending))==(PathFlags.Updated|PathFlags.Pending))
             DeferredPendingUpdates++;
         if((owner.m_State&(PathFlags.Updated|PathFlags.Pending))==PathFlags.Updated)
         {
-            if(!CaptureEndpoint(t,t.Van)) { Fail(t,"Updated endpoint invalid");return; }
+            if(!CaptureEndpoint(t,t.Van)) { RejectLoadingEndpoint(t,"Updated path did not end at the designated loading stop");return; }
             VehicleUtils.ResetUpdatedPath(ref owner);
             PathUtils.ResetPath(ref current,EntityManager.GetBuffer<PathElement>(t.Van),GetComponentLookup<SlaveLane>(true),GetComponentLookup<Owner>(true),GetBufferLookup<Game.Net.SubLane>(true));
             current.m_LaneFlags &= ~Game.Vehicles.CarLaneFlags.Checked;
@@ -443,7 +531,17 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
         if(VehicleUtils.PathEndReached(current)&&(owner.m_State&PathFlags.Pending)==0)
         {
             t.State=2;
-            if(!Arrived(t))Fail(t,"Arrived at invalid or moved target");
+            if (!Arrived(t))
+            {
+                var reason = "Arrived outside verified loading stop";
+                if (CityBikesDiagnostics.Enabled)
+                    reason += FormattableString.Invariant($"; actualLane={ProbeJournal.Key(current.m_Lane)}; gap={math.distance(position, t.Endpoint):F2}m; validEndpoint={t.EndpointValid}");
+                RejectLoadingEndpoint(t, reason);
+            }
+            else if (CityBikesDiagnostics.Enabled && current.m_Lane != t.EndpointLane)
+            {
+                Mod.Log.Info(FormattableString.Invariant($"City Bikes verified curb arrival: tour={t.Id} lane={ProbeJournal.Key(current.m_Lane)} master={ProbeJournal.Key(t.EndpointLane)} gap={math.distance(position, t.Endpoint):F2}m"));
+            }
         }
     }
     public void Serialize<TWriter>(TWriter w) where TWriter:IWriter
@@ -459,7 +557,7 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
     }
     public void Deserialize<TReader>(TReader r) where TReader:IReader
     {
-        _trips.Clear();_recoveryLaneRetry.Clear();r.Read(out int schema);if(schema<1||schema>4)throw new InvalidOperationException("Unsupported van schema");
+        _trips.Clear();_recoveryLaneRetry.Clear();_cargoWitnesses.Clear();r.Read(out int schema);if(schema<1||schema>4)throw new InvalidOperationException("Unsupported van schema");
         r.Read(out int count);if(count<0||count>256)throw new InvalidOperationException("Invalid van count");
         for(var n=0;n<count;n++)
         {
