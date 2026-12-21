@@ -32,9 +32,10 @@ internal sealed class DistributionTrip
     public int State; // 0 prepath, 1 driving, 2 arrived, 3 failed, 4 deleting
     public bool EndpointValid, Spawned, Reload;
     public bool ObsoleteRetryUsed; // Per native route leg, independent of the street and movement deadlines.
+    public bool ArrivalRechecked;
     public int EndpointPathLength;
     public float2 EndpointInterval;
-    public readonly VanProgressWatchdog Progress = new VanProgressWatchdog();
+    public readonly VanProgressWatchdog Progress = new VanProgressWatchdog((uint)TimeSystem.kTicksPerDay);
     public readonly LoadingDwell StreetDwell = new LoadingDwell();
     public uint? PickupStarted;
     public CollectionAnchor? LoadingAnchor;
@@ -100,11 +101,19 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
         if (CityBikesDiagnostics.Enabled) Mod.Log.Info($"City Bikes dispatch declined before departure: {trip.Error}");
         return false;
     }
-    internal bool Route(string id, Entity target)
+    internal bool Route(string id, Entity target, bool optionalPickup = false)
     {
         var t = Get(id);
         if (t == null || !OwnVan(t) || !Live(target) || t.State == 4) return false;
-        t.Target = target; t.State = 1; t.Error = ""; Queue(t, true); return true;
+        // A second pickup may have become inaccessible since dispatch. Keep
+        // the verified origin and its lane reservation unless the new stop fits.
+        var prepared = Entity.Null;
+        if (optionalPickup && !SetupLoadingPoint(t, target, out prepared)) return false;
+        t.Target = target;
+        t.State = 1;
+        t.Error = "";
+        Queue(t, true, loadingTarget: prepared);
+        return true;
     }
 #if CITYBIKES_DEVELOPMENT
     // Explicitly armed disposable-city fault probe; never touches an unmarked vehicle.
@@ -147,13 +156,21 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
             m_Weights = new PathfindWeights(1,1,1,1), m_Methods = PathMethod.Road,
             m_IgnoredRules = VehicleUtils.GetIgnoredPathfindRules(car) };
     }
-    private void Queue(DistributionTrip t, bool existing, bool retryObsolete = false)
+    private void Queue(DistributionTrip t, bool existing, bool retryObsolete = false, Entity loadingTarget = default)
     {
         if(!ReadyVehicle(t.Heavy,out var vehiclePrefab)){Fail(t,"Collector prefab unavailable");return;}
-        if (!retryObsolete) t.Started = _simulation.frameIndex;
+        if (!retryObsolete)
+        {
+            t.Started = _simulation.frameIndex;
+            t.ArrivalRechecked = false;
+        }
         t.ObsoleteRetryUsed = retryObsolete;
         t.EndpointValid = false; t.LoadingAnchor = null;
-        if (!SetupLoadingPoint(t, out var loadingTarget)) { RejectLoadingEndpoint(t, "No verified loading stop"); return; }
+        if (loadingTarget == Entity.Null && !SetupLoadingPoint(t, t.Target, out loadingTarget))
+        {
+            RejectLoadingEndpoint(t, "No verified loading stop");
+            return;
+        }
         t.TargetPosition = EntityManager.GetComponentData<Transform>(t.Target).m_Position;
         // Native building/access-lane targets already identify the connected road.
         // A spatial fallback adds unrelated nearby roads, even when native access succeeded.
@@ -305,7 +322,7 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
             var curve = EntityManager.GetComponentData<Curve>(lane.m_Lane);
             MathUtils.Distance(curve.m_Bezier, position, out var delta);
             if (OffStreetGeometry(lane.m_Lane, delta, out _, out _, trip.Heavy) ||
-                !trip.Heavy && trip.EndpointValid && trip.State == 2 &&
+                trip.EndpointValid && trip.State == 2 &&
                 VehicleAtLoadingEndpoint(trip, lane.m_Lane, position)) return false;
         }
         trip.LastPosition = position;
@@ -414,7 +431,7 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
             if(t.Progress.Expired(frame,true,positionKnown&&motionKnown,speedSquared))
             {
                 t.LastPosition=observed;t.LastSample=frame;
-                DeleteAssembly(t);Fail(t,"No physical progress across route retries; owned van retired for physical cargo recovery");return;
+                DeleteAssembly(t);Fail(t,"No physical progress for 30 game minutes; delivery vehicle retired for physical cargo recovery");return;
             }
         }
         if(t.Reload)
@@ -530,17 +547,37 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
         t.Spawned=true;t.LastPosition=position;t.LastSample=frame;
         if(VehicleUtils.PathEndReached(current)&&(owner.m_State&PathFlags.Pending)==0)
         {
+            // Native navigation extends a same-lane path in place. EndReached
+            // can still refer to the preceding stop even after EndOfPath is set
+            // for the new leg. Clear only that stale signal, once. Keep the
+            // native route and both the street and no-progress deadlines.
+            var gap = math.distance(position, t.Endpoint);
+            if (t.EndpointValid && DistributionPolicy.RecheckSameLaneEnd(t.EndpointPathLength,
+                current.m_Lane == t.EndpointLane, t.ArrivalRechecked, gap,
+                t.EndpointInterval.x, t.EndpointInterval.y, current.m_CurvePosition.x))
+            {
+                t.ArrivalRechecked = true;
+                current.m_LaneFlags &= ~Game.Vehicles.CarLaneFlags.EndReached;
+                EntityManager.SetComponentData(t.Van, current);
+                if (CityBikesDiagnostics.Enabled)
+                    Mod.Log.Info(FormattableString.Invariant($"City Bikes rechecking same-lane arrival: tour={t.Id} gap={gap:F2}m frame={frame}"));
+                return;
+            }
             t.State=2;
             if (!Arrived(t))
             {
                 var reason = "Arrived outside verified loading stop";
                 if (CityBikesDiagnostics.Enabled)
-                    reason += FormattableString.Invariant($"; actualLane={ProbeJournal.Key(current.m_Lane)}; gap={math.distance(position, t.Endpoint):F2}m; validEndpoint={t.EndpointValid}");
+                    reason += FormattableString.Invariant($"; actualLane={ProbeJournal.Key(current.m_Lane)}; gap={gap:F2}m; validEndpoint={t.EndpointValid}");
                 RejectLoadingEndpoint(t, reason);
+            }
+            else if (CityBikesDiagnostics.Enabled && t.ArrivalRechecked)
+            {
+                Mod.Log.Info(FormattableString.Invariant($"City Bikes verified same-lane arrival: tour={t.Id} gap={gap:F2}m frame={frame}"));
             }
             else if (CityBikesDiagnostics.Enabled && current.m_Lane != t.EndpointLane)
             {
-                Mod.Log.Info(FormattableString.Invariant($"City Bikes verified curb arrival: tour={t.Id} lane={ProbeJournal.Key(current.m_Lane)} master={ProbeJournal.Key(t.EndpointLane)} gap={math.distance(position, t.Endpoint):F2}m"));
+                Mod.Log.Info(FormattableString.Invariant($"City Bikes verified curb arrival: tour={t.Id} lane={ProbeJournal.Key(current.m_Lane)} master={ProbeJournal.Key(t.EndpointLane)} gap={gap:F2}m"));
             }
         }
     }

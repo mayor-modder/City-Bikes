@@ -11,12 +11,12 @@ namespace Bikeshareprototype;
 
 public partial class BikeshareProbeSystem
 {
-    // This exception belongs only to a stranded van manifest. An ordinary
+    // This exception belongs only to a stranded collector manifest. An ordinary
     // bicycle, custodian or foreign marker cannot authorize a curb pickup.
-    internal bool IsStrandedVanCargo(Entity marker, float3 position)
+    internal bool IsStrandedCollectorCargo(Entity marker, float3 position)
     {
         foreach (var tour in _tours.Values)
-            if (tour.State == 3 && !tour.Heavy && tour.Recovery == marker &&
+            if (tour.State == 3 && tour.Recovery == marker &&
                 tour.RecoveryPositionKnown && math.distancesq(position, tour.RecoveryPosition) <= 1f &&
                 Cargo(tour).Count > 0) return true;
         return false;
@@ -104,7 +104,7 @@ public partial class DistributionVanSystem
             witness = access.m_Lane;
             return true;
         }
-        if (heavy || !_cargoWitnesses.TryGetValue(marker, out witness) ||
+        if (!_cargoWitnesses.TryGetValue(marker, out witness) ||
             !TryCargoCurb(witness, original, out var stop, out offset) || stop.Lane != access.m_Lane ||
             math.distancesq(stop.Position, pinned) > .01f) return false;
         walk = stop.Walk;

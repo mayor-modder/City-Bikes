@@ -94,10 +94,12 @@ public partial class BikeshareProbeSystem
         {
             var t=new DistributionTour();r.Read(out t.Id);r.Read(out t.SourceEpoch);r.Read(out t.DestinationEpoch);r.Read(out t.Reason);r.Read(out t.State);r.Read(out t.Index);r.Read(out t.Retries);r.Read(out t.RetryAt);r.Read(out t.Recovery);
             if(schema>=4){r.Read(out t.RecoveryPosition);r.Read(out t.RecoveryPositionKnown);}
-            if(schema>=6){r.Read(out t.Capacity);r.Read(out t.Heavy);}else t.Capacity=_distribution.vanCapacity;
+            if(schema>=6){r.Read(out t.Capacity);r.Read(out t.Heavy);}else t.Capacity=DistributionPolicy.VanCapacity;
             if (t.Capacity < 1 || t.Capacity > 200 ||
                 t.Heavy && t.Capacity != 90 && t.Capacity != DistributionPolicy.TruckCapacity && t.Capacity != 200)
                 throw new InvalidOperationException("Invalid saved collector capacity");
+            // The van size is fixed. A larger legacy load can finish its trip.
+            if (!t.Heavy) t.Capacity = Math.Max(t.Capacity, DistributionPolicy.VanCapacity);
             t.ExtraBatches=2; // Existing saved tours deliver their manifest without expanding it.
             r.Read(out int assets);CheckCount(assets);for(var i=0;i<assets;i++){r.Read(out string id);t.Assets.Add(id);}
             if(schema>=7)

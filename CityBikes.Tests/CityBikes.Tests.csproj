@@ -13,6 +13,7 @@
 <ItemGroup><Compile Include="..\CityBikes\CollectionWaitBook.cs" Link="CollectionWaitBook.cs" /><Compile Include="..\CityBikes\DistributionSettings.cs" Link="DistributionSettings.cs" /></ItemGroup>
 <ItemGroup><Compile Include="..\CityBikes\DistributionTour.cs" Link="DistributionTour.cs" /><Compile Include="..\CityBikes\DistributionSave.cs" Link="DistributionSave.cs" /></ItemGroup>
 <ItemGroup><Compile Include="..\CityBikes\CollectionContinuation.cs" Link="CollectionContinuation.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\ParkedBikeLoading.cs" Link="ParkedBikeLoading.cs" /></ItemGroup>
 <ItemGroup><Compile Include="..\CityBikes\CityBikesStationCatalog.cs" Link="CityBikesStationCatalog.cs" /></ItemGroup>
 <ItemGroup><Compile Include="..\CityBikes\DeliveryReceiverPolicy.cs" Link="DeliveryReceiverPolicy.cs" /></ItemGroup>
 <ItemGroup><Compile Include="..\CityBikes\PathOnlyReturnPolicy.cs" Link="PathOnlyReturnPolicy.cs" /></ItemGroup>
@@ -22,6 +23,8 @@
   <ItemGroup><Compile Include="..\CityBikes\RecoveryLanePolicy.cs" Link="RecoveryLanePolicy.cs" /></ItemGroup>
 <ItemGroup><Compile Include="..\CityBikes\CityBikesDiagnostics.cs" Link="CityBikesDiagnostics.cs" /></ItemGroup>
 <ItemGroup><Compile Include="..\CityBikes\PaintBufferPolicy.cs" Link="PaintBufferPolicy.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\TruckWrapLayout.cs" Link="TruckWrapLayout.cs" /></ItemGroup>
+<ItemGroup><Compile Include="..\CityBikes\VanWrapLayout.cs" Link="VanWrapLayout.cs" /></ItemGroup>
 <ItemGroup><Compile Include="..\CityBikes\IndoorReturnPolicy.cs" Link="IndoorReturnPolicy.cs" /></ItemGroup>
 <ItemGroup><Compile Include="..\CityBikes\StationSignPlacement.cs" Link="StationSignPlacement.cs" /></ItemGroup>
 <ItemGroup><Compile Include="..\CityBikes\StationSignLanguage.cs" Link="StationSignLanguage.cs" /></ItemGroup>

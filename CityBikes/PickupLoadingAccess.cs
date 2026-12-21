@@ -81,7 +81,7 @@ public partial class DistributionVanSystem
             if (!CurbLoadingGeometry(lane, delta, out var connected, out var point) || connected != road) continue;
             var walk=walked+math.distance(entry,point);
             if(!DistributionPolicy.ValidLoadingAccess(false,true,walk)||walk>=best.Walk)continue;
-            best=new LoadingStop{Road=road,Lane=lane,Delta=delta,Position=point,Walk=walk};
+            best=new LoadingStop{Road=road,Lane=lane,Delta=delta,Position=point,Walk=walk,FitsTruck=true};
         }
     }
     internal bool CanCollectFrom(Entity bike)=>TryLoadingStop(bike,out _);
@@ -89,8 +89,11 @@ public partial class DistributionVanSystem
     private bool TryLoadingStop(Entity target, out LoadingStop best)
     {
         if (EntityManager.HasComponent<Game.Buildings.Building>(target)) return TryStationLoadingStop(target, out best);
-        return FindLoadingStop(target, out best, verifyFailure: false) == LoadingAccess.Reachable ||
-            FindLoadingStop(target, out best, verifyFailure: true) == LoadingAccess.Reachable;
+        var hasBay = FindLoadingStop(target, out best, verifyFailure: false) == LoadingAccess.Reachable;
+        if (hasBay && best.FitsTruck) return true;
+        if (FindLoadingStop(target, out var curb, verifyFailure: true) != LoadingAccess.Reachable) return hasBay;
+        best = curb;
+        return true;
     }
 
     private LoadingAccess FindLoadingStop(Entity bike, out LoadingStop best, bool verifyFailure)
@@ -169,21 +172,25 @@ public partial class DistributionVanSystem
         if(Live(trip.LoadingPoint)&&EntityManager.HasComponent<CityBikesLoadingPoint>(trip.LoadingPoint)&&EntityManager.GetComponentData<CityBikesLoadingPoint>(trip.LoadingPoint).Token==trip.Token)Delete(trip.LoadingPoint);
         trip.LoadingPoint=Entity.Null;
     }
-    private bool SetupLoadingPoint(DistributionTrip trip,out Entity target)
+    private bool SetupLoadingPoint(DistributionTrip trip, Entity destination, out Entity target)
     {
-        target=trip.Target;DeleteLoadingPoint(trip);
-        if (EntityManager.HasComponent<CityBikesRecoveryPoint>(trip.Target))
+        target = destination;
+        if (EntityManager.HasComponent<CityBikesRecoveryPoint>(destination))
         {
-            if (!PinRecoveryLane(trip.Target)) return false;
-            var access = EntityManager.GetComponentData<AccessLane>(trip.Target);
-            return LoadingGeometry(access.m_Lane, access.m_CurvePos, out _, trip.Heavy) && LoadingLaneAvailable(trip, access.m_Lane);
+            if (!PinRecoveryLane(destination)) return false;
+            var access = EntityManager.GetComponentData<AccessLane>(destination);
+            if (!LoadingGeometry(access.m_Lane, access.m_CurvePos, out _, trip.Heavy) ||
+                !LoadingLaneAvailable(trip, access.m_Lane)) return false;
+            DeleteLoadingPoint(trip);
+            return true;
         }
-        if (!TryLoadingStop(trip.Target, out var stop) || trip.Heavy && !stop.FitsTruck || !LoadingLaneAvailable(trip, stop.Lane)) return false;
+        if (!TryLoadingStop(destination, out var stop) || trip.Heavy && !stop.FitsTruck || !LoadingLaneAvailable(trip, stop.Lane)) return false;
+        DeleteLoadingPoint(trip);
         target=EntityManager.CreateEntity(typeof(Transform),typeof(AccessLane),typeof(CityBikesLoadingPoint));
         EntityManager.SetComponentData(target,new Transform(stop.Position,quaternion.identity));
         EntityManager.SetComponentData(target,new AccessLane(stop.Lane,stop.Delta));
         EntityManager.SetComponentData(target,new CityBikesLoadingPoint{Token=trip.Token});trip.LoadingPoint=target;
-        Mod.Log.Debug($"City Bikes loading stop: target={ProbeJournal.Key(trip.Target)} lane={ProbeJournal.Key(stop.Lane)} walk={stop.Walk:F1}m");
+        Mod.Log.Debug($"City Bikes loading stop: target={ProbeJournal.Key(destination)} lane={ProbeJournal.Key(stop.Lane)} walk={stop.Walk:F1}m");
         return true;
     }
     internal bool PickupLaneAvailable(CollectionAnchor anchor, string? visitingTour)
@@ -313,7 +320,7 @@ public partial class DistributionVanSystem
             if (!RecoveryLanePolicy.CanPin(true, distance) || distance >= bestDistance) continue;
             best=lane;bestDelta=delta;bestDistance=distance;
         }
-        if (best == Entity.Null && World.GetExistingSystemManaged<BikeshareProbeSystem>()?.IsStrandedVanCargo(marker, position) == true)
+        if (best == Entity.Null && World.GetExistingSystemManaged<BikeshareProbeSystem>()?.IsStrandedCollectorCargo(marker, position) == true)
         {
             var shortest = float.PositiveInfinity;
             foreach (var witness in lanes)
@@ -345,7 +352,7 @@ public partial class DistributionVanSystem
         walk = -1;
         road = Entity.Null;
         if (!PlannedLoadingEndpoint(trip)) return false;
-        var curb = !trip.Heavy && CurbLoadingGeometry(trip.EndpointLane, trip.EndpointInterval.y, out _, out _);
+        var curb = CurbLoadingGeometry(trip.EndpointLane, trip.EndpointInterval.y, out _, out _);
         LoadingStop stop;
         var found = curb ? FindLoadingStop(bike, out stop, verifyFailure: true) == LoadingAccess.Reachable :
             TryLoadingStop(bike, out stop);

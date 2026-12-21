@@ -68,7 +68,10 @@ public partial class BikeshareStationPrefabSystem : GameSystemBase
                 var labels = new MemorySource(new Dictionary<string, string>
                 {
                     [$"Assets.NAME[{name}]"] = CityBikesLocale.Text(locale,"station."+station.SourceName,station.DisplayName),
-                    [$"Assets.DESCRIPTION[{name}]"] = CityBikesLocale.Text(locale,station.SourceName.StartsWith("BicycleStorage")?"station.StorageDescription":"station.HubDescription",station.Description)
+                    [$"Assets.DESCRIPTION[{name}]"] = station.MenuDescription(
+                        CityBikesLocale.Text(locale, station.SourceName.StartsWith("BicycleStorage")
+                            ? "station.StorageDescription" : "station.HubDescription", station.Description),
+                        CityBikesLocale.Text(locale, "station.Capacity", "Capacity: {capacity} vehicles"))
                 });
                 localization.AddSource(locale, labels);
             }

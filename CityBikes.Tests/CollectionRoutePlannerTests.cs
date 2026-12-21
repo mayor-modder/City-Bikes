@@ -7,6 +7,80 @@ internal static class CollectionRoutePlannerTests
     public static void Run(Action<bool,string> check)
     {
         var depot=new CollectionStop(-1,0,0,0);
+        // All three nearby buildings have no surplus. A stocked fourth station
+        // can still send a direct truck, with the closest full load ranked first.
+        int[] stocks = { 0, 0, 0, 24, 107, 18 };
+        var urgentSources = DistributionPolicy.DispatchSources(stocks, n => Math.Min(n, 20)).ToArray();
+        check(urgentSources.SequenceEqual(new[] { (24, true), (107, true), (18, true), (0, false), (0, false), (0, false) }),
+            "Compare up to three donors without adding more rack searches");
+        check(DistributionPolicy.DispatchSources(stocks, n => n).First() == (107, true),
+            "A large hub can reach surplus beyond the closest depleted stations");
+        check(DistributionPolicy.DispatchSources(stocks, null).SequenceEqual(stocks.Take(3).Select(n => (n, false))),
+            "Ordinary service still searches just the nearby collection routes");
+        check(DistributionPolicy.DispatchSources(new[] { 0, 3 }, n => n).First() == (3, true),
+            "Small donors still help when a larger refill is unavailable");
+        var mixed = DistributionPolicy.DispatchSources(new[] { 0, 6, 24, 107 }, n => n)
+            .Where(dispatch => dispatch.Direct).Select(dispatch => dispatch.Source);
+        check(mixed.SequenceEqual(new[] { 107, 6, 24 }),
+            "Check the closest surplus when the two largest loads are across town");
+        int[] options = { 6, 7, 9, 11, 90 };
+        var alternatives = Enumerable.Range(0, 3).Select(attempt =>
+            DistributionPolicy.DispatchSources(options, n => n, (uint)attempt)
+                .Where(x => x.Direct).Select(x => x.Source).ToArray()).ToArray();
+        check(alternatives.All(a => a.Length == 3 && a[0] == 90 && a[1] == 6)
+            && alternatives.Select(a => a[2]).SequenceEqual(new[] { 7, 9, 11 }),
+            "A bad road to the first two donors cannot suppress every other surplus");
+        check(DistributionPolicy.RefillBudget(5000, 120, 0) == 5000 &&
+            DistributionPolicy.RefillBudget(5000, 7, 4096) == 5000 &&
+            DistributionPolicy.RefillBudget(5000, 8, 4096) == 12000 &&
+            DistributionPolicy.RefillBudget(14000, 16, 4096) == 14000,
+            "Only substantial direct refills can travel farther after a local search");
+        check(DistributionPolicy.LowForTruck(false, 0, 119, 400, 30) &&
+            !DistributionPolicy.LowForTruck(false, 0, 120, 400, 30) &&
+            !DistributionPolicy.LowForTruck(false, 1, 0, 400, 30) &&
+            !DistributionPolicy.LowForTruck(true, 0, 0, 400, 30),
+            "Daytime trucks can head out before a hub runs dry, without duplicating an inbound load");
+        check(DistributionPolicy.RefillBudget(5000, 0, 0, true) == 12000 &&
+            DistributionPolicy.RefillBudget(5000, 0, 0, false) == 5000 &&
+            DistributionPolicy.RefillBudget(15000, 0, 0, true) == 15000,
+            "Only the truck search can extend collection range before a station empties, preserving larger limits");
+        check(DistributionPolicy.EnoughForDistance(10500, 5000, 80, 17) &&
+            !DistributionPolicy.EnoughForDistance(10500, 5000, 80, 16) &&
+            !DistributionPolicy.EnoughForDistance(10500, 5000, 15, 7) &&
+            DistributionPolicy.EnoughForDistance(10500, 5000, 15, 8) &&
+            DistributionPolicy.EnoughForDistance(5000, 5000, 80, 1),
+            "A reservation that shrinks below the long-trip minimum cannot send a small load across town");
+        check(DistributionPolicy.CanExtendRefill(8, 3) && !DistributionPolicy.CanExtendRefill(8, 4)
+            && DistributionPolicy.CanExtendRefill(1, 0) && !DistributionPolicy.CanExtendRefill(1, 1),
+            "Long trips leave room for local service, including on a single-collector network");
+        int Reserve(int spaces, int low, bool night, uint wait) =>
+            DistributionPolicy.DonorReserve(spaces, night, low, 60, 80, wait);
+        check(Reserve(20, 20, false, 4095) == 12 && Reserve(20, 20, false, 4096) == 8,
+            "A local station at target can share four after a sustained shortage");
+        check(Reserve(270, 20, false, 4096) == 108 && Reserve(400, 30, false, 4096) == 180,
+            "An emergency donor retains a buffer above its own refill trigger");
+        check(Reserve(20, 20, true, 4096) == 16 && Reserve(16, 20, false, 4096) == 7 &&
+            DistributionPolicy.DonorReserve(16, false, 0, 10, 80, uint.MaxValue) == 1,
+            "Round up protected stock, keep at least one and preserve overnight targets");
+        CollectionPlan BulkRack(int stock, int returnMetres, bool truck) =>
+            CollectionRoutePlanner.Plan(new[] { new CollectionStop(0, 100, 0, stock) },
+                depot, new CollectionStop(-2, 0, 0, 0), truck ? 120 : 16, 1, false,
+                (a, b) => b == 0 ? 5000 : a == 0 ? returnMetres : 0,
+                DistributionPolicy.RefillBudget(2500, 0, 0, truck), fullLoad: 16, depot: depot.Id,
+                dispatchTruck: truck);
+        check(BulkRack(80, 5500, true).Bikes == 80 && BulkRack(17, 7000, true).Bikes == 17 &&
+            BulkRack(17, 7001, true).Bikes == 0 && BulkRack(16, 5500, true).Bikes == 0 &&
+            BulkRack(16, 5500, false).Bikes == 0,
+            "A distant rack needs a truck-sized load and a verified round trip within range");
+
+        var directReceiver = new CollectionStop(-2, 900, 0, 0);
+        var directStock = new[] { new CollectionStop(0, 0, 0, 24) };
+        CollectionPlan StockTrip(float back) => CollectionRoutePlanner.Plan(directStock, depot, directReceiver, 20, 1, false,
+            (a,b) => a == -2 ? back : b == -2 ? 1000 : 0, 2500, fullLoad: 16, depot: depot.Id,
+            dispatchTruck: true, preferVerifiedPartial: true);
+        check(StockTrip(1500).Bikes == 20 && StockTrip(1501).Bikes == 0 && StockTrip(float.PositiveInfinity).Bikes == 0 &&
+            StockTrip(float.NaN).Pending, "Direct stock still requires a confirmed round trip within budget");
+
         // A rack and a donor can share a lane already pinned by a third vehicle.
         // Recheck it on every poll, including the planner's remembered best route.
         var curbStops = new[] {new CollectionStop(1,1,0,8), new CollectionStop(2,2,0,7), new CollectionStop(3,3,0,1)};
@@ -29,6 +103,15 @@ internal static class CollectionRoutePlannerTests
         check(CurbPoll(1024).Bikes == 0 && !pricedBlocked,"No pickup dispatches when every lane is in use");
         busy = false;
         check(CurbPoll(1536).Bikes == 8,"A freed lane is eligible again without rebuilding the draft");
+
+        CollectionPlan UrgentLoad(int stock, bool truck) => CollectionRoutePlanner.Plan(
+            new[]{new CollectionStop(1, 10, 0, stock)}, depot, depot, truck ? 60 : 8, 1, false,
+            (_, _) => 10, fullLoad: 8, dispatchTruck: truck, preferVerifiedPartial: true);
+        var bulk = UrgentLoad(60, true);
+        check(bulk.Bikes == 60 && !bulk.NeedsVanRoute(8),
+            "An empty hub accepts a verified daytime truckload from one donor");
+        check(UrgentLoad(8, true).NeedsVanRoute(8) && UrgentLoad(1, false).Bikes == 1,
+            "An urgent van-sized pickup can leave with even one confirmed vehicle");
 
         var seeds=Enumerable.Range(1,7).Select(i=>new CollectionStop(i,i,0,8)).ToArray();
         var window=new CollectionSeedSearch();
@@ -187,7 +270,7 @@ internal static class CollectionRoutePlannerTests
         var topup=CollectionRoutePlanner.Plan(new[]{new CollectionStop(3,1000,0,1)},depot,depot,71,32,false,Direct,4500,true);
         check(CollectionRoutePlanner.Plan(observed,depot,depot,90,32,false,Direct,0,true).Bikes==0,"Exhausted route budget cannot add any pickups");
         check(topup.Bikes==0,"A loaded truck does not start a distant one-bike top-up");
-        check(DistributionPolicy.CollectorCapacity(452,true,8)==120,"New large-station trucks have 120 capacity");
+        check(DistributionPolicy.CollectorCapacity(452,true)==120,"New large-station trucks have 120 capacity");
         check(!DistributionPolicy.UseHeavy(8,8)&&DistributionPolicy.UseHeavy(9,8),"Eight actually reserved bikes use a van; nine use a truck");
         check(!DistributionPolicy.UseHeavy(4,8),"Partial reservations downgrade to van size");
     }

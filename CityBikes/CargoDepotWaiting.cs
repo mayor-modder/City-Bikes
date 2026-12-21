@@ -13,12 +13,13 @@ public partial class BikeshareProbeSystem
         tour.Reason="Waiting for a free dock";
         if(cargo.Count==0||!_stations.Values.Any(s=>
             !cargo.Any(l=>l.StationStock&&l.Station.Fleet.Epoch==s.Fleet.Epoch)&&
+            tour.CanTryReceiver(s.Fleet.Epoch,frame) &&
             (!_distributionCooldown.TryGetValue(s.Fleet.Epoch,out var until)||frame>=until)&&
             ReceivingSlots(s,tour.Id) > 0 && (!tour.Heavy || transport.StationFitsTruck(s.Building))))return RecoveryDepotResult.Unavailable;
         tour.Reason="No verified loading lane at the saved cargo position";
         if(!transport.TryCollectionAnchor(tour.Recovery,out var origin))return RecoveryDepotResult.Unavailable;
         if(tour.Heavy && !transport.CanAnchorTruck(origin))
-        {tour.Reason="Cargo requires a truck but its location has no truck bay";return RecoveryDepotResult.Unavailable;}
+        {tour.Reason="Cargo requires a truck but its location has no accessible truck stop";return RecoveryDepotResult.Unavailable;}
         tour.Reason="Cargo pickup lane in use";
         if(!transport.PickupLaneAvailable(origin,tour.Id))return RecoveryDepotResult.Unavailable;
         tour.Reason="Checking road access from depot to stranded cargo";

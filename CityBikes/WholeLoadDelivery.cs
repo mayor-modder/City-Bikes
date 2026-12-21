@@ -26,11 +26,20 @@ public partial class BikeshareProbeSystem
         var trip=transport.Get(tour.Id);
         if(trip==null||!Live(trip.Van))return; // Existing recovery owns missing vehicles.
         transport.BeginCollectionPlanning(frame/512*512);
+        var curbside = transport.AtStreetLoadingStop(trip);
+        var leavingStreet = curbside && trip.StreetDwell.Expired(frame, DistributionVanSystem.PickupWaitLimit, 64);
         if(!transport.TryCollectionOrigin(trip,out var origin))
-        {tour.RetryAt=frame+512;tour.Reason="Waiting for verified van position; cargo retained";return;}
-        var choice=ChooseDeliveryReceiver(tour,transport,origin,trip.Distance,frame);
+        {
+            if (leavingStreet) { ReturnCargoToDepot(tour,transport,frame); return; }
+            tour.RetryAt=frame+(curbside?64u:512u);tour.Reason="Waiting for verified van position; cargo retained";return;
+        }
+        var choice=ChooseDeliveryReceiver(tour,transport,origin,trip.Distance,frame,leavingStreet:leavingStreet);
         if(choice.Pending)
-        {tour.RetryAt=frame+128;tour.Reason="Checking delivery route with free docks";return;}
+        {
+            const string reason="Checking delivery route with free docks";
+            if(curbside && tour.Reason!=reason)ServiceEvent("delivery_route_pending",tour,null,reason);
+            tour.RetryAt=frame+(curbside?64u:128u);tour.Reason=reason;return;
+        }
         var best=choice.Receiver==null?null:Account(choice.Receiver);
         var wider=choice.Wider;
         if(best==null||!ReserveDestination(tour,best,choice.Count))
@@ -43,18 +52,19 @@ public partial class BikeshareProbeSystem
         if(newlyWider)ServiceEvent("delivery_fallback",tour,null,$"Wider delivery leg limited to {tour.FallbackDistance:F0}m");
         if(!transport.Route(tour.Id,best.Building))
         {tour.RetryAt=frame+1024;tour.Reason="Waiting for usable delivery van";return;}
-        tour.DeliveryPending = false;
+        tour.DeliveryRouteStarted(frame);
         tour.Reason = choice.Count < cargo.Count ? "Delivering part of the load" :
             wider ? "Delivering vehicles using bounded fallback" : "Delivering vehicles";
     }
     private DeliveryReceiverChoice ChooseDeliveryReceiver(DistributionTour tour,DistributionVanSystem transport,
-        CollectionAnchor origin,float travelled,uint frame,ProviderStation? plannedDepot=null)
+        CollectionAnchor origin,float travelled,uint frame,ProviderStation? plannedDepot=null,bool leavingStreet=false)
     {
         var cargo=Cargo(tour);CollectionAnchor? depot=null;
         var source=plannedDepot??Account(tour.SourceEpoch);
         if(Accessible(source)&&transport.TryCollectionAnchor(source!.Building,out var home))depot=home;
         var donors=new HashSet<string>(cargo.Where(l=>l.StationStock).Select(l=>l.Station.Fleet.Epoch));
-        bool Eligible(ProviderStation s) => !donors.Contains(s.Fleet.Epoch) && ReceivingSlots(s,tour.Id) > 0 &&
+        bool Eligible(ProviderStation s) => !donors.Contains(s.Fleet.Epoch) && tour.CanTryReceiver(s.Fleet.Epoch, frame) &&
+            ReceivingSlots(s,tour.Id) > 0 &&
             (!tour.Heavy || transport.StationFitsTruck(s.Building)) &&
             (!_distributionCooldown.TryGetValue(s.Fleet.Epoch,out var until)||frame>=until);
         var original=Account(tour.DestinationEpoch);
@@ -79,9 +89,13 @@ public partial class BikeshareProbeSystem
             var back=depot==null||!tour.LocalRound||tour.SearchingWiderDelivery?float.PositiveInfinity:
                 transport.CollectionRoadDistance(receiver,depot,tour.Heavy);
             var fill=(float)(station.Inventory.Stored+station.Inventory.Inbound-station.Inventory.InboundFor(tour.Id))/station.Inventory.Capacity;
-            costs.Add(new DeliveryReceiverCandidate(station.Fleet.Epoch,ReceivingSlots(station,tour.Id),there,back,fill));
+            var candidate=new DeliveryReceiverCandidate(station.Fleet.Epoch,ReceivingSlots(station,tour.Id),there,back,fill);
+            costs.Add(candidate);
+            // No other stop can outrank the reserved receiver with room for
+            // everything. Keep the remaining path budget for other vehicles.
+            if (DeliveryReceiverPolicy.CanUseAssigned(tour,candidate,cargo.Count,travelled)) break;
         }
-        return DeliveryReceiverPolicy.ChoosePage(tour,costs,cargo.Count,travelled,frame);
+        return DeliveryReceiverPolicy.ChoosePage(tour,costs,cargo.Count,travelled,frame,leavingStreet);
     }
     private void Unload(DistributionTour tour,DistributionVanSystem transport,uint frame)
     {

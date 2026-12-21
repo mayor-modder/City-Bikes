@@ -13,6 +13,63 @@ internal static class LocalCollectionTests
         var full=CollectionRoutePlanner.Plan(stops,depot,depot,8,8,false,Road,2500,false,4);
         check(full.Bikes==8&&full.Stops.First()==2,"A feasible full van outranks an earlier cheap four-bike plan");
 
+        var loads = new[] { new CollectionStop(1, 0, 0, 17), new CollectionStop(2, 600, 0, 30) };
+        var refill = CollectionRoutePlanner.Plan(loads, depot, depot, 30, 1, false, Road, 2500, false, 1, 16,
+            dispatchTruck: true, preferVerifiedPartial: true);
+        check(refill.Bikes == 30 && refill.Stops.Single() == 2 && !refill.Pending,
+            "An empty station takes a verified single-trip refill over a cheaper partial load");
+        var partial = CollectionRoutePlanner.Plan(loads, depot, depot, 30, 1, false,
+            (a, b) => a == 2 || b == 2 ? float.NaN : 0, 2500, false, 1, 16,
+            dispatchTruck: true, preferVerifiedPartial: true);
+        check(partial.Bikes == 17 && !partial.Pending, "Unknown alternatives cannot hold a verified truck at the depot");
+
+        var history = new RefillDispatchHistory();
+        var names = new[] { "checking-route" };
+        var receivers = history.Receivers;
+        check(receivers.Batch(() => names).Single() == names[0] && receivers.AfterAttempt(true, 0),
+            "A pending refill waits for the next set of road estimates");
+        var newShortage = new[] { "checking-route", "now-empty" };
+        receivers.Batch(() => newShortage).ToArray();
+        receivers.AfterAttempt(true, 512);
+        check(receivers.Batch(() => newShortage).Contains("now-empty"),
+            "A blocked route cannot hide newly empty stations for the lifetime of a rack search");
+        history.Clear();
+        var many = Enumerable.Range(0, 18).Select(i => i.ToString()).ToArray();
+        check(receivers.Batch(() => many).Count() == 16 && receivers.AfterAttempt(true, 0) &&
+            receivers.AfterAttempt(true, 512) && receivers.Batch(() => many).SequenceEqual(many.Skip(16)),
+            "Pending road estimates do not starve empty stations on the next page");
+        history.Clear();
+        history.Observe("hub", true, 100);
+        history.Observe("hub", true, 200);
+        history.Observe("other", true, 200);
+        check(history.EmptyFor("hub", 250) > history.EmptyFor("other", 250),
+            "An empty receiver keeps its earlier place through an unsuccessful refill");
+        history.ObserveStock("hub", 1, 270, 251);
+        history.ObserveStock("hub", 0, 270, 252);
+        check(history.EmptyFor("hub", 253) == 153, "One brief return cannot restart an empty hub's wait");
+        history.ObserveStock("hub", 8, 270, 254);
+        check(history.EmptyFor("hub", 255) == 0, "A useful refill ends the wait");
+        history.ObserveStock("small", 0, 16, 200);
+        history.ObserveStock("small", 1, 16, 210);
+        history.ObserveStock("fresh", 1, 270, 200);
+        check(history.EmptyFor("small", 220) == 0 && history.EmptyFor("fresh", 220) == 0,
+            "One bike can reopen a small station, and a stocked hub never starts an empty wait");
+        history.TruckFailed("rack", 100);
+        var rack = new[] { new CollectionStop(1, 0, 0, 23) };
+        var truckAttempt = CollectionRoutePlanner.Plan(rack, depot, depot, 23, 32, false, Road, 2500,
+            fullLoad: 8, dispatchTruck: true, pickupAvailable: _ => history.CanCollect("rack", true, 110));
+        var vanAttempt = CollectionRoutePlanner.Plan(rack, depot, depot, 8, 8, false, Road, 2500,
+            pickupAvailable: _ => history.CanCollect("rack", false, 110));
+        check(truckAttempt.NeedsVanRoute(8) && truckAttempt.Bikes == 0 && vanAttempt.Bikes == 8,
+            "A failed truck pickup leaves an immediately usable van route");
+        check(history.CanCollect("other", true, 110) && history.CanCollect("rack", true, 4196),
+            "Other stops remain usable and truck retries resume after the local cooldown");
+        history.TruckFailed("rack", uint.MaxValue - 20);
+        check(!history.CanCollect("rack", true, 12), "The truck cooldown survives frame wrap");
+        history.Clear();
+        check(history.CanCollect("rack", true, 12) && history.EmptyFor("other", 300) == 0,
+            "A new city inherits no dispatch state");
+
         var bounded=CollectionRoutePlanner.Plan(stops,depot,depot,8,8,false,Road,1000,false,4,8,750);
         check(bounded.Bikes==4,"Full trip budget rejects the distant full load");
         var receiver=new CollectionStop(-2,0,0,0);

@@ -164,7 +164,14 @@ public partial class DistributionVanSystem
         var approach = direct ? 0 : front;
         ConsiderBuildingLoading(station, road, access, approach, ref stop);
         ConsiderLinkedCarParks(road, access, approach, ref stop);
-        if (stop.Lane == Entity.Null) ConsiderCurbLoadingRoad(road, access, approach, ref stop);
+        // Planning and arrival share one stop. A van-only bay must not hide
+        // a connected curb that both vehicle sizes can use.
+        if (!stop.FitsTruck)
+        {
+            var curb = new LoadingStop { Walk = float.PositiveInfinity };
+            ConsiderCurbLoadingRoad(road, access, approach, ref curb);
+            if (curb.Lane != Entity.Null) stop = curb;
+        }
         if (stop.Lane != Entity.Null)
         {
             stop.OnFoot = !direct;
@@ -199,7 +206,7 @@ public partial class DistributionVanSystem
 
     private bool LoadingGeometry(Entity lane, float delta, out float3 point, bool heavy) =>
         OffStreetGeometry(lane, delta, out _, out point, heavy) ||
-        !heavy && CurbLoadingGeometry(lane, delta, out _, out point);
+        CurbLoadingGeometry(lane, delta, out _, out point);
 
     private bool PlannedLoadingEndpoint(DistributionTrip trip)
     {
@@ -222,14 +229,14 @@ public partial class DistributionVanSystem
 
         // Native paths can end on the master while CarCurrentLane names the physical drive lane.
         // Follow the same owner/index mapping as PathUtils.GetMasterLane, checking stale indices first.
-        if (trip.Heavy || !Live(lane) || !EntityManager.HasComponent<SlaveLane>(lane) ||
+        if (!Live(lane) || !EntityManager.HasComponent<SlaveLane>(lane) ||
             !Live(trip.EndpointLane) || !EntityManager.HasComponent<MasterLane>(trip.EndpointLane) ||
             !CurbLoadingGeometry(trip.EndpointLane, delta, out var plannedRoad, out _) ||
             !CurbLoadingGeometry(lane, delta, out var actualRoad, out var drivePoint, driveLane: true)) return false;
         var lanes = EntityManager.GetBuffer<Game.Net.SubLane>(actualRoad, true);
         var master = EntityManager.GetComponentData<SlaveLane>(lane).m_MasterIndex;
         var linked = master < lanes.Length && lanes[master].m_SubLane == trip.EndpointLane;
-        return DistributionPolicy.ValidCurbArrival(linked, actualRoad == plannedRoad, trip.Heavy, gap,
+        return DistributionPolicy.ValidCurbArrival(linked, actualRoad == plannedRoad, gap,
             math.distance(position, drivePoint));
     }
 }

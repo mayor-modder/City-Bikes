@@ -2,58 +2,63 @@
 
 ## Getting started
 
-Saves with City Bikes stations depend on the mod. Back up your city before placing your first station so you can return to the original save later.
+1. **Save a backup.** Before enabling City Bikes, save a separate copy of your city. Keep it if you want to play without the mod later.
+2. **Place your first station.** Open **Roads → Parking Spaces** (the P tab) and choose one of six City Bikes stations. Make sure delivery vans can reach it from a local street.
+3. **Open City Bikes.** Select the station to check **Vehicles available**. Let the simulation run, then select the bicycle icon in the upper-left toolbar. The **Rentals** chart counts pickups, including free rides.
 
-Choose one of the six City Bikes storage buildings or hubs in the **Parking Facilities** menu. Place it near a walking route, connect it to the bicycle network and give it local-road access for collection vehicles.
+## Borrowing and returning
 
-The three storage sheds have wall signs beside their doors. The three hubs have freestanding signs clear of their entrances. Station signs use your game's interface language. Changing the language updates the signs at existing stations within a few seconds. If a language has no sign, stations use English.
+### Why isn’t anyone renting?
 
-Select a station to see **Vehicles available**. This counts shared stock and completed rentals available to borrow there. The public bicycle parking count describes the outdoor racks. A rider can borrow a City Bike or City Scoot away from home and keep it through school, work, shopping and leisure stops. The game chooses whether the rider takes the offered vehicle.
+People away from home can borrow a bike or scooter if the game picks it for their trip. Check **Vehicles available** at the station and try lowering the fare. Each vehicle seats one person. Groups traveling together don’t share a bike.
 
-If a trip ends without a parking spot, City Bikes looks for a nearby rack or an open space at a City Bikes garage. The rider keeps the same vehicle and pays only once. If the game removes a rider mid-trip, the bike stays rented until it is empty and the service can verify legal parking.
+### Where do riders return bikes?
 
-A rental finishes once the rider completes the journey and parks at a usable rack or station. Another rider can then reuse it. If a finished rental has no reachable local-road loading point, the service can return it to its supplying station as soon as that station has space. This moves the existing bike's fleet credit after the parked vehicle is removed.
+Riders can keep the same vehicle through stops at school, work or shops. Once the journey ends and the bike is parked at a rack or station, someone else can borrow it there. If the rider can’t find parking, City Bikes looks for a nearby rack or station with room.
 
-## Keeping stations stocked
+### Why are the outdoor racks empty?
 
-Select the bicycle icon in the upper-left toolbar. **Fleet status** shows the total, rented and available vehicles. Rented includes reservations. Available includes vehicles in transit between stations. Expand the empty-station count and select a station to move the camera there.
+Stations store the shared fleet indoors. The outdoor racks are public parking. Check **Vehicles available** to see how many bikes and scooters people can borrow at that station.
 
-Collection vehicles move bikes and scooters between racks and stations. Vans hold 16 vehicles by default. A larger reserved pickup can use a truck that holds up to 120. Overnight collection runs from 01:00 to 05:00 by default. Daytime relief prioritizes empty stations. It starts below 20% stock for most stations and 30% for underground hubs. Daytime refills to those hubs carry up to 60 vehicles per trip.
+## Stations and deliveries
 
-Select a van or truck to see its cargo and destination. If only two docks are open when it arrives with seven vehicles, it can leave two and carry the remaining five to another station. Full stations can make a delivery wait.
+**Fleet status** shows all shared vehicles in the city. **Rented** includes reservations and riders finishing their return. **Available** includes vehicles in transit between stations, so the number can exceed the sum shown at individual stations.
 
-Vans can serve a pedestrian street from a connected local road within a 200 m walk. The handoff happens when the van reaches its stop. A station with no usable stop can also be restocked from existing fleet credits when the game removes shared vehicles. If no credits or free docks are available, it has to wait.
+- Expand the empty-station count and select a station to visit it.
+- Select **Follow a delivery vehicle** to watch a van or truck. Select it again to follow the next vehicle.
+- Select a van or truck on the map to see its cargo and destination.
 
-### Stranded loads
+### When will an empty station get more bikes?
 
-If a loaded van disappears, a replacement must reach the last verified pickup point to collect the load. When that point has no safe stopping place for **24 consecutive in-game hours**, City Bikes retires the stranded bikes and scooters from the fleet. They stop costing upkeep. No replacement stock appears. Restoring access before the deadline resets the clock. Saving and loading preserves the elapsed time. A lack of free docks alone never starts the clock.
+Empty stations get priority. By default, vans collect parked bikes and scooters between 01:00 and 05:00. Daytime deliveries start below 20% stock, or 30% at underground hubs. Vans carry up to 16 vehicles by default. Trucks can carry up to 120.
 
-Failed trips wait progressively longer before trying again. After six failed attempts, the service pauses that recovery. Check the pickup road and station connections, then select **Options > City Bikes > Apply to this city** to try again.
+A delivery needs stock to collect, room at the destination and somewhere to stop. A van can serve a pedestrian street from a connected local road within a 200 m walk. If only two spaces are free, a van carrying seven bikes can leave two and take the other five elsewhere.
 
-## Rental fares
+Change collection hours, vehicle limits and stock targets in **Options → City Bikes**. Select **Apply to this city** to save those changes.
 
-Select the bicycle icon in the upper-left toolbar to open **City Bikes**. Set the citywide **Rental fare** and select **Apply fare**. The default is ₡2 per rental, and ₡0 makes rentals free. A rider’s household pays once when the rider first collects a bike or scooter. Rentals are free while Unlimited Money is active. Changing the fare applies to new offers. Citizens weigh the quoted fare against the cost of other ways to reach the same destination.
+### What if a delivery vehicle disappears?
 
-The hourly charts show successful pickups and the fares collected. The tables summarize the last 24 in-game hours and seven in-game days, including the current hour to date. Rental history and monthly operating figures carry over when you reload your city.
+A replacement can pick up the load where the vehicle disappeared. After six failed attempts, City Bikes pauses that pickup. Check road access, then select **Options → City Bikes → Apply to this city** to retry.
 
-Stations have construction costs and native upkeep. The city also pays ₡2 per shared vehicle per simulation month. The **Operating budget** shows rental receipts, fleet upkeep, the estimated share of Roads upkeep and the net result. The break-even estimate uses the previous complete month’s costs and pickups. Construction is a separate investment.
+If there’s nowhere safe to stop at the pickup point for 24 consecutive in-game hours, the city loses those vehicles and stops paying for their upkeep. Restoring access resets the timer. A full destination can delay delivery without starting this timer.
 
-In the city budget, look under **Service Fees** for City Bikes rentals and **Service Upkeeps** for fleet maintenance and estimated station upkeep. The station figure is part of existing Roads upkeep. The city pays it once.
+## Fares and the city budget
 
-Each shared vehicle seats one rider. Citizens already travelling together keep their group trip and use their usual travel options.
+Set **Rental fare** in the City Bikes dashboard and select **Apply fare**. The default is 2 per ride. Set it to 0 for free rides. Unlimited Money also makes rides free.
 
-Use **Options > City Bikes** to adjust collection hours, vehicle limits and stock targets. Choose **Apply to this city** to save your changes. To investigate a stalled delivery, check local road access at both ends and free capacity at the receiving station.
+The fare affects new offers. Riders weigh the price against other ways to travel. Their household pays once at pickup, even if the rider makes several stops.
 
-## Languages and corrections
+The charts show hourly pickups and income. The 24-hour and seven-day totals include the current hour so far.
 
-City Bikes follows the game's interface language. English is the original. The 11 other interface translations in 1.0.0 were generated with AI and are awaiting human review. All text is included in the mod. Changing language takes no network connection.
+### Is the service paying for itself?
 
-To suggest a correction, sign in to [City Bikes on Crowdin](https://crowdin.com/project/city-bikes) and choose your language. If Crowdin shows **Join**, select it and wait for the project team to approve your request. Open `CityBikes.json` to suggest wording, even for text marked as translated. Approved edits appear in a future mod update.
+**Operating budget** compares rental income with station and fleet upkeep. The city pays 2 per shared vehicle per in-game month. Construction costs are separate. The break-even fare estimates what each ride would have had to cost to cover last month’s expenses.
 
-## Reporting an issue
+In the city budget, look for City Bikes under **Service Fees** for income and **Service Upkeeps** for expenses. The station figure estimates what your stations cost to maintain. It’s already included in city spending.
 
-[Report a problem on GitHub](https://github.com/mayor-modder/City-Bikes/issues/new?template=city-bikes.yml). Include the game and mod versions, the station type and what you did just before the problem.
+## Help
 
-**Issues are public.** Remove names, email addresses and personal file paths from logs and screenshots before posting.
+- [Suggest a translation](https://crowdin.com/project/city-bikes). City Bikes follows the game’s language and works offline.
+- [Report a problem on GitHub](https://github.com/mayor-modder/City-Bikes/issues/new?template=city-bikes.yml). Include the game and mod versions, the station type and what happened.
 
-**Record support diagnostics** is optional and off by default. It writes local files under `ModsSettings/BikesharePrototype` in the game's user data folder. Turn recording off after reproducing the issue.
+**Issues are public.** Remove names, email addresses and personal paths from screenshots and logs. If you enable **Record support diagnostics**, turn it off after reproducing the issue. It writes local files under `ModsSettings/BikesharePrototype` in the game’s user data folder.

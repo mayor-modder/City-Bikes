@@ -110,30 +110,36 @@ internal static class DistributionLedgerTests
         check(!DistributionPolicy.CanFaultReceiver("removeReceiver",true,true,false,true),"receiver fault waits for cargo");
         check(!DistributionPolicy.CanFaultReceiver("removeReceiver",true,true,true,false),"receiver fault cannot trigger during another pickup");
         check(!DistributionPolicy.CanFaultReceiver("anything",true,true,true,true),"unknown fault action cannot mutate receiver");
-        var progress = new VanProgressWatchdog();
+        const uint halfHour = BikeshareRentalHistory.TicksPerDay / 48;
+        var progress = new VanProgressWatchdog(BikeshareRentalHistory.TicksPerDay);
         check(progress.Observe(100, 10, 20, 30), "finite native position initializes progress tracking");
-        for (uint frame=110;frame<65650;frame+=4096) progress.Observe(frame,10,20,30);
-        check(progress.Expired(65650,true,true,0), "repeated reroutes without physical progress cannot reset stationary timeout");
-        check(!progress.Expired(65650,false,true,0), "progress timeout cannot delete foreign van");
-        check(!progress.Expired(65650,true,false,0), "progress timeout needs current motion evidence");
-        check(!progress.Expired(65650,true,true,4), "currently moving van is not retired");
-        check(!progress.Observe(65650,float.NaN,20,30), "invalid position does not authorize retirement");
-        progress.Observe(65660,13,20,30);
-        check(!progress.Expired(65661,true,true,0), "actual movement resets progress timeout");
-        var restoredProgress = new VanProgressWatchdog();
-        restoredProgress.Restore(progress.Known,progress.Frame,progress.X,progress.Y,progress.Z);
-        check(restoredProgress.Expired(131197,true,true,0), "serialized progress anchor retains expiry across load");
-        check(!restoredProgress.Expired(131196,true,true,0), "progress expiry uses strict timeout boundary");
-        check(!restoredProgress.Expired(131197,true,true,float.NaN), "restored progress still requires finite motion evidence");
-        var loadedProgress = new VanProgressWatchdog();
-        loadedProgress.Observe(900000,10,20,30);
-        check(!loadedProgress.Expired(900001,true,true,0), "restored van receives fresh observation interval");
+        for (uint frame = 110; frame < 100 + halfHour; frame += 16)
+            progress.Observe(frame, 10.9f, 20, 30);
+        check(!progress.Expired(100 + halfHour, true, true, 0), "a normal traffic wait keeps its slot through the half-hour boundary");
+        const uint overdue = 101 + halfHour;
+        check(progress.Expired(overdue, true, true, 0), "reroutes and sub-metre movement cannot hold a dispatch slot for hours");
+        check(!progress.Expired(overdue, false, true, 0), "progress timeout cannot delete a foreign vehicle");
+        check(!progress.Expired(overdue, true, false, 0), "progress timeout needs current motion evidence");
+        check(!progress.Expired(overdue, true, true, 4), "a moving truck keeps its manifest");
+        check(!progress.Observe(overdue, float.NaN, 20, 30), "invalid position does not authorize retirement");
+        progress.Observe(overdue, 12, 20, 30);
+        check(!progress.Expired(overdue + 1, true, true, 0), "two metres of movement reset the progress timeout");
+        var restoredProgress = new VanProgressWatchdog(BikeshareRentalHistory.TicksPerDay);
+        restoredProgress.Restore(progress.Known, progress.Frame, progress.X, progress.Y, progress.Z);
+        const uint afterLoad = overdue + halfHour + 1;
+        check(restoredProgress.Expired(afterLoad, true, true, 0), "serialized progress anchor retains expiry across load");
+        check(!restoredProgress.Expired(afterLoad - 1, true, true, 0), "restored timer starts at the last movement");
+        check(!restoredProgress.Expired(afterLoad, true, true, float.NaN), "restored progress still requires finite motion evidence");
+        var loadedProgress = new VanProgressWatchdog(BikeshareRentalHistory.TicksPerDay);
+        check(!loadedProgress.Expired(900000, true, true, 0), "a missing movement anchor is not evidence of gridlock");
+        loadedProgress.Observe(900000, 10, 20, 30);
+        check(!loadedProgress.Expired(900001, true, true, 0), "a newly observed vehicle gets a full observation interval");
         check(DistributionPolicy.RetireTimedOutVan(true,true,0), "timed-out own stationary van clears the road while its manifest requires recovery");
         check(!DistributionPolicy.RetireTimedOutVan(false,true,0), "timeout cannot remove a foreign vehicle");
         check(!DistributionPolicy.RetireTimedOutVan(true,false,0), "unknown motion does not authorize timeout retirement");
         check(!DistributionPolicy.RetireTimedOutVan(true,true,4), "moving van uses ordinary reroute after timeout");
         check(!DistributionPolicy.RetireTimedOutVan(true,true,float.NaN), "invalid velocity cannot prove stationary");
-        check(!DistributionPolicy.ValidOffStreetStop(false, 40, 10, 20, 20), "A public travel lane is never a loading stop");
+        check(!DistributionPolicy.ValidOffStreetStop(false, 40, 10, 20, 20), "A public travel lane must pass separate curb checks");
         check(!DistributionPolicy.ValidOffStreetStop(true, 5, 10, 20, 20), "Building access must clear the road's full width");
         check(!DistributionPolicy.ValidOffStreetStop(true, 20, 10, 11, 19), "The complete vehicle must fit on the off-street lane");
         check(DistributionPolicy.ValidOffStreetStop(true, 20, 10, 14, 12), "A set-back building-owned car lane can serve a physical stop");
@@ -143,16 +149,34 @@ internal static class DistributionLedgerTests
         check(!DistributionPolicy.ValidLoadingArrival(false, 1), "A nearby travel lane cannot pass arrival verification");
         check(!DistributionPolicy.ValidLoadingArrival(true, 6), "The vehicle must physically reach the loading point");
         check(DistributionPolicy.ValidLoadingArrival(true, 2), "Arrival on the exact off-street lane can serve the stop");
-        check(DistributionPolicy.ValidCurbArrival(true, true, false, 1.5f, 0),
-            "A van on the drive lane linked to its master endpoint can load at the curb");
-        check(!DistributionPolicy.ValidCurbArrival(false, true, false, 1.5f, 0) &&
-            !DistributionPolicy.ValidCurbArrival(true, false, false, 1.5f, 0),
+        check(DistributionPolicy.ValidCurbArrival(true, true, 1.5f, 0),
+            "A van or truck on the drive lane linked to its master endpoint can load at the curb");
+        check(!DistributionPolicy.ValidCurbArrival(false, true, 1.5f, 0) &&
+            !DistributionPolicy.ValidCurbArrival(true, false, 1.5f, 0),
             "Neither a nearby unrelated lane nor a different road can authorize a transfer");
-        check(!DistributionPolicy.ValidCurbArrival(true, true, true, 1.5f, 0) &&
-            !DistributionPolicy.ValidCurbArrival(true, true, false, 7.5f, 0) &&
-            !DistributionPolicy.ValidCurbArrival(true, true, false, 1.5f, 4) &&
-            !DistributionPolicy.ValidCurbArrival(true, true, false, 1.5f, float.NaN),
-            "The curb exception stays van-only and requires both physical distances within tolerance");
+        check(!DistributionPolicy.ValidCurbArrival(true, true, 7.5f, 0) &&
+            !DistributionPolicy.ValidCurbArrival(true, true, 1.5f, 4) &&
+            !DistributionPolicy.ValidCurbArrival(true, true, 1.5f, float.NaN),
+            "Curb arrival requires both physical distances within tolerance");
+        // A fresh route along the same lane can inherit EndReached from its pickup.
+        check(DistributionPolicy.RecheckSameLaneEnd(1, true, false, 22.8f, .3f, .6f, .31f),
+            "A stale arrival flag must not retire a van still at its pickup");
+        check(DistributionPolicy.RecheckSameLaneEnd(1, true, false, 18f, .7f, .2f, .63f),
+            "A reversed lane interval can also have travel left");
+        check(!DistributionPolicy.RecheckSameLaneEnd(1, true, true, 12f, .3f, .6f, .4f),
+            "A second premature arrival cannot postpone normal recovery");
+        check(!DistributionPolicy.RecheckSameLaneEnd(1, true, false, 3f, .3f, .6f, .55f),
+            "An arrival in range must undergo the usual physical stop check immediately");
+        check(!DistributionPolicy.RecheckSameLaneEnd(2, true, false, 17f, .3f, .6f, .4f) &&
+            !DistributionPolicy.RecheckSameLaneEnd(1, false, false, 17f, .3f, .6f, .4f),
+            "Multiple lanes and other lanes do not qualify for a same-lane recheck");
+        check(!DistributionPolicy.RecheckSameLaneEnd(1, true, false, 17f, .3f, .6f, .6f) &&
+            !DistributionPolicy.RecheckSameLaneEnd(1, true, false, 17f, .3f, .6f, .7f) &&
+            !DistributionPolicy.RecheckSameLaneEnd(1, true, false, 17f, .3f, .3f, .3f) &&
+            !DistributionPolicy.RecheckSameLaneEnd(1, true, false, float.NaN, .3f, .6f, .4f) &&
+            !DistributionPolicy.RecheckSameLaneEnd(1, true, false, float.PositiveInfinity, .3f, .6f, .4f) &&
+            !DistributionPolicy.RecheckSameLaneEnd(1, true, false, 17f, .3f, .6f, float.NaN),
+            "A finished or invalid segment must never postpone recovery");
         check(DistributionPolicy.ObsoleteRoute(false, true, false, false) == ObsoleteRouteAction.Replan,
             "A live collector keeps its first reserved pickup while the game replaces its invalidated path");
         check(DistributionPolicy.ObsoleteRoute(true, false, false, false) == ObsoleteRouteAction.Wait,
@@ -281,8 +305,8 @@ internal static class DistributionLedgerTests
         check(DistributionPolicy.IsNight(1, 1, 5) && !DistributionPolicy.IsNight(5, 1, 5), "half-open overnight window");
         check(DistributionPolicy.IsNight(23, 22, 5) && DistributionPolicy.IsNight(2,22,5), "midnight wrap");
         check(!DistributionPolicy.IsNight(12,22,5), "day excluded");
-        check(DistributionPolicy.DefaultVanCapacity == 16 && new DistributionSettings().vanCapacity == 16,
-            "New cities default to 16-vehicle vans");
+        check(DistributionPolicy.VanCapacity == 16 && typeof(DistributionSettings).GetField("vanCapacity") == null,
+            "Vans hold 16 vehicles regardless of the city's old capacity setting");
         check(DistributionPolicy.DayReliefTrigger(true, 20, 60) == 30 &&
             DistributionPolicy.DayReliefTrigger(false, 20, 60) == 20 &&
             DistributionPolicy.DayReliefTrigger(true, 15, 25) == 25 &&

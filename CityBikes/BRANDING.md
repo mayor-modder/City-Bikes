@@ -1,16 +1,53 @@
 # City Bikes appearance
 
-The mod reuses a native van and sign geometry, applies black vehicle paint through per-entity native mesh colors, and renders the supplied City Bikes PNG on decorative panels. These are runtime visuals created by C# systems, not standalone Asset Editor assets. Decorative signs and logo panels are rebuilt on city load and do not supply collision or simulation behavior. Shared native materials and geometry are not edited.
+City Bikes builds its station signs and vehicle graphics when a city loads. It paints trucks navy and other fleet vehicles black, leaving shared game materials and meshes unchanged. Decorative objects have no collision or simulation behavior.
 
-The embedded logo is the original 568 x 400 transparent PNG supplied from `Assets/Branding/citybikes.png`. SHA256: `32AE1BF1B9178176B32CC6C15C7F591BE6117743BA203A570C19A0E5F2006A6F`. Display scaling preserves the original aspect ratio.
+## Distribution van
+
+The North American delivery van uses a fitted wrap. The first City Bikes van supplies the body measurements. The fitter checks both sides, the rear doors, the roof and the hood before displaying any of them. Openings expose the original glass, handles, door seams and lights. The carrier, cargo and save data are unchanged. Other van bodies and incompatible fits use the previous three logo panels.
+
+All vans share one wrap mesh, one material and one 2048 × 2048 embedded print from `Assets/Branding/VanWrap.png`. The native mesh is borrowed only while fitting. The print contains original artwork only. The following rectangles use pixels measured from the upper left. Keep the unused navy area above the roof clear for the plain roof option.
+
+| Surface | Left | Top | Width | Height |
+| --- | ---: | ---: | ---: | ---: |
+| Driver side | 16 | 16 | 1600 | 640 |
+| Passenger side | 16 | 688 | 1600 | 640 |
+| Rear | 16 | 1360 | 680 | 653 |
+| Roof | 728 | 1360 | 1296 | 636 |
+| Hood | 1648 | 16 | 384 | 230 |
+
+The van uses the same 12 languages and English fallback as the station signs. After a language change, the next branding refresh updates the existing vans, even while paused. Only the active language needs a texture. The alternate three-logo vans share one separate lettering mesh.
+
+The hood and rear doors are navy. The roof bicycle is upright when the cab faces right. Each transparent sheet in `Assets/Branding/VanType` measures 526 × 200 pixels. Both sides share the stacked name. The smaller name fits below the left rear window.
+
+| Text | Sheet origin | Width × height | Wrap origin |
+| --- | --- | --- | --- |
+| Driver | 0, 0 | 336 × 200 | 615, 91 |
+| Passenger | 0, 0 | 336 × 200 | 565, 760 |
+| Left rear door | 336, 0 | 190 × 134 | 106, 1709 |
+
+The wrap uses a fully opaque RGB print with HDRP's transparent pass and depth writes. This draws the vinyl after projected pavement, while keeping the headlights, other vehicles and nearby objects in front when appropriate. The wrap renderer uses the vehicle decal layer and preserves the light layers.
+
+### In-game verification
+
+1. Check both sides, the lettering below the left rear window, the roof from above and the lights while braking. Look in sunlight, shade and at night.
+2. Follow a moving van through a paved driveway or painted surface. Watch the roof and sides *during motion* and after pausing. Zoom out and back in, then check from behind another object to confirm proper occlusion.
+3. Change the language while paused, compare existing vans with the station signs, then switch back. Check the original three-logo layout with `vanWrap` disabled and the plain roof with `vanRoofLettering` disabled. Restore the prior settings.
+4. With support diagnostics enabled, `branding-status.txt` shows `stationLanguage` and `vanLanguage`. After a van appears, `vanWrap` shows the active shader or `fallback`. It reads `pending` before a van appears and `disabled` when switched off.
+
+## Distribution truck
+
+The two containers share a continuous scene on each side. The front roof carries the bicycle, the rear roof is navy and the left rear door carries the name. `TruckWrapLayout.cs` maps seven inset panels onto the native container. A different container size falls back to the three logo panels.
+
+The truck shares the van’s language sheets and rendering settings. Check both sides on turns, the gap between containers, the roof with the cab facing right and the rear doors. With diagnostics enabled, `truckWrap` reports the active language, `pending` before the first truck or `fallback` for the original logos.
 
 ## Station placement
 
-Each station uses its saved prefab name to select a local mounting point. The three timber storage buildings have a framed poster on the wall to the left of the door. The standard hub has an angled stand just inside the hedge opening. The large hub uses the lawn beside its parking sign. The underground hub uses the recessed space beside its glass entrance.
+Each station uses its saved prefab name to select a local mounting point. The three timber storage buildings have a framed sign on the wall to the left of the door. The standard hub has an angled stand just inside the hedge opening. The large hub uses the lawn beside its parking sign. The underground hub uses the recessed space beside its glass entrance.
 
 The branding refresh checks the base of each freestanding sign, including its rotation and 15 cm of clearance. It reads walking polygons, rack lanes, hedge curves and visible prop bounds in building coordinates. A blocked custom position falls back to the measured mounting point. If that is blocked too, the sign stays hidden until a later refresh finds it clear. The mod leaves the building's walking areas, paths, parking capacity and landscaping intact.
 
-Wall posters and freestanding signs share the same localized artwork. Wall mounting points and poster dimensions are fixed to fit the facade. The stand controls below apply to the three hubs.
+Wall signs and freestanding signs share the same localized artwork. Wall mounting points and sign dimensions are fixed to fit the facade. The stand controls below apply to the three hubs.
 
 ## Controls
 
@@ -18,72 +55,18 @@ Wall posters and freestanding signs share the same localized artwork. Wall mount
 
 | Setting | Purpose |
 | --- | --- |
-| `enabled` | Enable or remove decorative signs and logo panels. Native black van paint remains applied for that vehicle. |
+| `enabled` | Enable or remove decorative signs, wraps and logo panels. The van keeps its black base paint. |
+| `vanWrap` | Use the illustrated wrap on compatible City Bikes vans. Set to false to restore the three logo panels. Defaults to true. |
+| `vanRoofLettering` | Show the bicycle icon on the roof. The original setting name is retained for compatibility. Set to false for plain navy. Defaults to true. |
 | `signPrefab` | Exact upright sign prefab override; empty selects a loaded Stand01/Stand02/signboard candidate. A-frame and ADDAD replacement names are excluded. |
 | `signHeight` | Total reused sign height, in metres. Default 2.1. |
 | `signSideOffset`, `signFrontOffset` | Adjust the stand in metres relative to the hub's mounting point. The existing defaults of 0 and -0.35 preserve that point. |
-| `signBoardBottom`, `signBoardTop`, `signBoardWidth` | Fit the new black board inside the native upright frame, as fractions of its total height/width. Defaults 0.18, 0.98, 0.90. |
+| `signBoardBottom`, `signBoardTop`, `signBoardWidth` | Fit the board inside the native upright frame, as fractions of its total height/width. Defaults 0.18, 0.98, 0.90. |
 | `signBoardZ` | Move the board and its attached logos toward/away from the frame's centre plane, in metres. |
-| `signLogoX`, `signLogoY`, `signLogoZ` | Small logo adjustments relative to the new board; positive Z moves both logos outward. |
-| `sideX`, `sideY`, `sideZ`, `sideWidth` | Van side-panel offset and width. `sideX=0` samples the body mesh at the requested height/length position. |
-| `rearY`, `rearZ`, `rearWidth` | Van rear-panel offset and width. `rearZ=0` samples the rear body surface at the requested height. |
+| `signLogoX`, `signLogoY`, `signLogoZ` | Small logo adjustments relative to the board. Positive Z moves both logos outward. |
+| `sideX`, `sideY`, `sideZ`, `sideWidth` | Original side logos only. `sideX=0` samples the body mesh at the requested height and length. |
+| `rearX`, `rearY`, `rearZ`, `rearWidth` | Original rear logo only. `rearZ=0` samples the rear body surface at the requested height. |
 | `shaderName` | Optional diagnostic override for the logo material shader. |
 | `focusVan` | Opt-in appearance-test camera. Follows only the active empty/collection probe van using the game's native orbit camera. Default false. |
 
-Van source selection accepts a prefab name or current localized name identifying Generic Delivery Van 2 / Delivery Van 2, including space/underscore and leading-zero variants. The next unbranded candidate is the native `NA_DeliveryVan01`, which the running 1.6.2f1 game labels simply `Delivery Van`, just like `EU_DeliveryVan01`. Exact equivalence to the user's named model and logo alignment still require visual confirmation. A postal van is not used as a fallback.
-
-## Visual trial on 23 October 2026
-
-The first trial loaded the supplied logo with HDRP/Unlit and created sixteen station signs. Automatic selection chose the A-frame `AStand01 - ADDAD_AdAdvertiseHere`. The upright `Stand01 - ADDAD_AdAdvertiseHere` was the preferred shape. The logo floated ahead of the board because its position used bounds that included the feet.
-
-An empty probe van used black paint and City Bikes side and rear panels. Its source was `EU_PostVan01`. The side panel was oversized, the original postal marking remained visible, and the rear logo sat behind the doors. Runtime bounds were min=(-1.077487,0,-2.048866), max=(1.077487,1.860697,2.114028).
-
-The revised build restricts selection to upright signs, measures a thin board mesh separately from the feet, adds a black board face, and positions front/back logos a few millimetres from it. Compilation and all 637 repository unit tests pass. Corrected in-game alignment remains pending in the new vanilla test city.
-
-An isolated startup found no strict numbered-name match. Native candidates included `EU_DeliveryVan01` and `NA_DeliveryVan01`, both labeled Delivery Van, along with postal vans, `Van01` and `PrisonVan01`. The follow-up selected `NA_DeliveryVan01` explicitly.
-
-The upright `Stand01` rendered as an empty frame. The original PNG and shader loaded, but the prop supplied no separate thin board mesh. The correction fits a new flat board inside the frame using adjustable dimensions.
-
-In-game checks showed black boards and centred white logos at open racks and covered storage. The board measured approximately 1.083 x 1.680 metres inside a 1.20 x 2.10 metre stand. An empty probe verified the `NA_DeliveryVan01` source. Its native bounds were min=(-1.590017,0,-3.940866), max=(1.590017,2.75446,2.883795).
-
-The user reported that the graphic was still detached and its black rectangle looked unnatural. The original logo material forced opaque `_SurfaceType=0`, despite PNG alpha, and placement used outer vehicle bounds rather than the body surface. The corrected candidate uses the installed HDRP `HDMaterial.SetSurfaceType(..., true)` and `SetRenderingPass(..., Default)` APIs. Native rendering DLL inspection confirmed that these configure blend state, shader keywords, passes, and the transparent queue. The black sign-board material stays opaque; only the logo panels blend their PNG alpha.
-
-Automatic van placement now intersects a ray with readable native LOD0 body triangles at the requested logo location, aligns the panel to the hit normal, and offsets it four millimetres outward. Explicit side/rear offsets remain available; unavailable body sampling is logged and retains the adjustable bounds estimate. These are flat panels, not wrapping decals. The optional `focusVan` camera uses the same native orbit-follow path as the game's `camera.focusEntity` UI action, with no additional local mod. Configuration loading preserves defaults for newly added fields.
-
-## Isolated test setup
-
-Use a disposable city with one of each station. Check the three wall posters and both sides of each freestanding sign. Look for clear entrances, paths and racks. Switch the interface language while paused and confirm that the lettering changes on existing signs. Change back to English and check again. An empty van run can verify the source prefab, black paint, side and rear alignment, and logo attachment during movement.
-
-### Station artwork
-
-The mod combines `Assets/Branding/sign.png` with the lettering for the current language in `Assets/Branding/Type`. The embedded resources use `Bikeshareprototype.CityBikesSign.png` and `Bikeshareprototype.StationText.<locale>.png`. All signs share one material. See the [artwork notes](../docs/ARTWORK.md) to update a caption. The van uses the original transparent logo.
-
-### Earlier van alignment trials
-
-The signs passed visual checks. The native van-body mesh sample succeeded with side panels at x=+/-1.23 m and the rear at z=-3.56 m. HDRP reported a transparent surface and queue 3000. The van logo initially appeared only on hover, and diagnostics showed zero persistent van logos. Increasing clearance by 3 cm did not help. The follow-up resolves persistent vans by their dedicated prefab through native Car/PrefabRef/Transform, excludes temporary tool entities, and uses InterpolatedTransform when available.
-
-After reload, the dedicated prefab lookup tracked one persistent van logo. Side and rear graphics stayed visible without hovering or selecting the vehicle. Close-up inspection still showed a black rectangle covering the paint.
-
-Both side logos were raised from 1.23 to 1.58 m. Body sampling at this height placed them at x=+/-1.23 m, with the rear at z=-3.56 m and y=1.10 m. Zero values for sideX and rearZ enabled sampled fit.
-
-Final side-height refinement: the user requested more clearance above the side detail rail. Hot-reloaded `sideY=1.78` (another +0.20 m). Runtime samples confirm both sides at y=1.78; screenshot shows the lettering above the rail. Rear stays y=1.10. The runtime control file persists these adjustments across restarts; compiled defaults remain the initial defaults for a fresh settings folder.
-
-Subsequent user refinement raised both side logos another 0.15 m to live `sideY=1.93`. Rear remains unchanged.
-
-Latest requested adjustment: another +0.05 m, live sideY=1.98. Rear unchanged.
-
-### Rear-door alignment
-
-The hot-reloadable rearX offset moved the rear logo onto the left door when viewed from behind. Its initial default was -0.70 m in van-local coordinates. RearX must be finite within +/-1.5 m. The fitted rear position was (-0.70, 1.10, -3.56).
-
-A rear-left view showed the logo fitting within the left rear door, below its window and clear of the center seam. Side logos remained at y=1.98 m.
-
-### Lettering geometry correction
-
-User close-ups in reflective daylight showed an opaque black rectangle on both rear and side logos despite the transparent PNG. The embedded PNG contains 140,433 fully transparent pixels and 81,653 fully opaque pixels. Runtime diagnostics confirmed HDRP transparent blending (SrcBlend=1, DstBlend=10, ZWrite=0) and, separately, alpha testing (_ALPHATEST_ON, cutoff=0.5, queue=2450); both still displayed the rectangular background. The precise shader-variant cause remains unconfirmed.
-
-Van logos now use a shared mesh generated from the PNG alpha mask at threshold 128, merging identical horizontal runs across neighboring rows. Transparent pixels have no geometry; an opaque white material draws only the lettering. This deliberately uses a hard silhouette at the source pixel resolution rather than PNG antialiasing. Station materials and artwork remain unchanged. The mesh is reused by all van logos and destroyed with the branding resources.
-
-The approved positions were sideY=1.98, sideZ=-0.50, rearX=-0.57 and rearY=1.25, with sampled body fitting.
-
-The shared lettering mesh rendered 854 merged rectangles and 1,708 triangles. Close-up photo-mode inspection in reflective daylight showed continuous native body paint around and inside the letters. The user approved the result.
+Existing controls files can omit both wrap settings. The fitter recognizes `NA_DeliveryVan01` by its source prefab name, since the game can display more than one native model as “Delivery Van”.

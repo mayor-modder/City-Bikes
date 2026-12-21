@@ -217,6 +217,8 @@ public partial class BikeshareProbeSystem
 internal sealed class ProviderLease
 {
     public bool Rented;
+    public bool StationStock, NativeRecoveryPickup, Intact=true, Removed;
+    public Entity Bike => Target;
     public InterruptedParking ParkingCheck;
     public string RecoveryKind="";
     public int ServiceState;
@@ -226,6 +228,8 @@ internal sealed class ProviderLease
 internal sealed class DistributionTrip
 {
     public Entity Van;
+    public uint? PickupStarted;
+    public readonly LoadingDwell StreetDwell=new();
     public int State;
 }
 public sealed class DistributionVanSystem
@@ -236,6 +240,19 @@ public sealed class DistributionVanSystem
     internal bool StreetLoadingStop;
     internal bool AtStreetLoadingStop(DistributionTrip trip)=>StreetLoadingStop;
     internal DistributionTrip? Get(string id)=>Trip;
-    internal bool AtPickup(DistributionTrip trip,Entity target)=>false;
-    internal bool Route(string id,Entity target){Routes++;Target=target;Trip.State=1;return true;}
+    internal const uint PickupWaitLimit=364;
+    internal int LastBikeAtStop;
+    internal bool OnSite=true;
+    internal bool AtPickup(DistributionTrip trip,Entity target)=>OnSite&&target.Index>0&&target.Index<=LastBikeAtStop;
+    internal bool AtRecordedLoadingPoint(DistributionTrip trip)=>OnSite;
+    internal bool OwnsVehicle(DistributionTrip trip)=>trip.Van.Index!=0;
+    internal bool NextPickupUnavailable;
+    internal bool Route(string id, Entity target, bool optionalPickup = false)
+    {
+        if (optionalPickup && NextPickupUnavailable) return false;
+        Routes++;
+        Target = target;
+        Trip.State = 1;
+        return true;
+    }
 }

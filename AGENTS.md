@@ -2,7 +2,7 @@
 
 ## Project
 
-City Bikes is an experimental Cities: Skylines II gameplay mod for shared bicycles, scooters, station inventory and physical fleet redistribution. This is a standalone project. Assembly, namespace and prefab identities use `BikesharePrototype` or `Bikeshareprototype`; preserve them for save compatibility.
+City Bikes adds bike and scooter sharing to Cities: Skylines II. Assembly, namespace and prefab identities use `BikesharePrototype` or `Bikeshareprototype`; preserve them for save compatibility.
 
 The authoritative remote is `https://github.com/mayor-modder/City-Bikes.git` (`origin`). Before repository investigation, diagnosis, planning, branching, building or implementation, run `git fetch origin --prune` and inspect the refreshed branch/tip. If fetching fails, stop and report the baseline as unverified. Do not blindly pull a detached, dirty or user-owned checkout; identify the intended target and use an isolated worktree when needed.
 
@@ -14,42 +14,26 @@ Keep changes scoped and preserve CRLF in existing source files. Do not commit, p
 - Eligible nearby citizens can borrow away from home. Let vanilla routing choose whether to use an offered vehicle. Preserve destinations, trip purposes and native route costs; do not force paths or teleport citizens to increase uptake.
 - New rentals use City Bike (native City Bicycle) or City Scoot (stand-up electric scooter), with black paint. Inspectors show renter/owner, station and rental status.
 - Preserve the same vehicle through school, work, shopping and leisure stops. Release it for reuse only after verified journey completion and usable rack/station parking. Long-term private storage at home is not an intended return.
-- Finished rentals can be reused where parked. Collect overnight, normally 01:00-05:00, with daytime shortage relief. Default vans hold 8; trucks hold 90. Select trucks only when actual reserved pickups exceed configured van capacity. Capacity and limits are configurable.
+- Finished rentals can be reused where parked. Collect overnight, normally 01:00-05:00, with daytime shortage relief. Vans hold 16 vehicles and trucks hold 120. Dispatch a truck only from a station with more than 16 spaces, suitable road access and at least 17 confirmed pickups.
 - Collection and delivery require physical vehicle arrival and conservative inventory transitions. Never fabricate stock, refund cargo merely because its van disappears, or dispatch to a deleted bike without a verified recovery location. Quarantine ambiguous credits for recovery.
 - Native private bicycles must not consume shared-station parking. Support shared returns. Loading access must use connected local roads, not a nearby freeway under an elevated pedestrian area.
 
-## Source map
+## Working in the source
 
-Mod source is in `CityBikes/`. The older `BikesharePrototype/` tree is historical. The active project writes save schema 7 and reads schemas 1 through 7. `Mod.cs` registers systems and their ordering relative to native systems.
+Use [CityBikes](CityBikes/README.md) for the source map. The older `BikesharePrototype/` tree is archived. Read [Distribution](CityBikes/DISTRIBUTION.md) for service changes and [Branding](CityBikes/BRANDING.md) for artwork changes.
 
-- `BikeshareStationPrefabSystem.cs`: clones native standalone bicycle facilities before prefab initialization. Preserve stable custom prefab names.
-- `BikeshareProbeSystem.cs`, `BikeProviderSystem.cs`, `ProviderLease.cs`, `ProviderStation.cs`: service orchestration, eligibility, offers and native keeper relationships. Most service code is partials of `BikeshareProbeSystem`.
-- `ProviderInventory.cs`, `ProviderFleetBook.cs`, `CityBikesPersistence.cs`: finite-credit accounting, fleet identity and versioned save serialization. Preserve entity remapping and backward readers. Save migrations must not mint duplicate fleets.
-- `RackReturnPathSystem.cs`, `RackReturnParking.cs`, `ReturnedBikeService.cs`: legal rack returns, home-query constraints, custody and local reuse.
-- `DistributionService.cs`, `CollectionRoundDispatch.cs`, `CollectionRoutePlanner.cs`, `CollectionRouteCosts.cs`, `DistributionPolicy.cs`, `PickupLoadingAccess.cs`: reservations, manifests, route grouping, loading and delivery.
-- `DistributionVanSystem.cs`, `VanRouteGeometry.cs`, `HeavyCollectorPrefabSystem.cs`, `VanProbePrefabSystem.cs`: native vehicle movement and stock vehicle prefabs. Keep accounting in the service layer.
-- `CityBikesBrandingSystem.cs`, `CityBikesPaintSystem.cs`, `TruckContainerBranding.cs`: stock-model branding and materials. `Assets/Branding/` contains the supplied logo and sign. Preserve approved logo positions. Validate transparency and ground rendering carefully when changing truck materials.
-- `BikeInventorySection.cs`, `SharedRentalSection.cs`, `UI/CityBikes.mjs`: selected-object inspector. Show station availability and onboard cargo with mail-style capacity bars. Vehicle names are City Bikes Distribution Van/Truck.
-- `OptionalPrefabLookup.cs`, `ProviderPrefabLookup.cs`, `ServiceFaultBoundary.cs`: recovery guards. Do not assume native `TryGetPrefab` safely handles positive out-of-range registry indices.
+- Preserve custom prefab names, saved entities and backward readers. Check the schema in `CityBikesPersistence.cs` before changing serialization. Remap references and never allocate a second fleet on reload.
+- Keep inventory accounting in the service layer and movement in the vehicle systems. Check registry bounds before native prefab lookup. Retry missing station prefabs safely.
+- Preserve approved artwork positions. Check transparency, pavement bleed and occlusion on moving vehicles.
+- Preserve the station and cargo capacity bars and the names City Bikes Distribution Van and City Bikes Distribution Truck.
 
 The csproj excludes `ReturnedBikePool.cs`, `ProviderNativeQueryTraceSystem.cs` and `TruckContainerMaterials.cs`. Treat them as experiments, not active implementations. Diagnostic fault probes are opt-in; never arm them in the user's normal city.
 
 ## Build and verification
 
-Run from the project root in PowerShell:
+Follow [Build and test](README.md#build-and-test) from the project root. Run checks relevant to the change and report fresh results. Check the actual target framework and installed assemblies before relying on game APIs. The toolchain can override the project target.
 
-```powershell
-dotnet build CityBikes/CityBikes.csproj -c Release --maxcpucount:1
-dotnet run --project CityBikes.Tests/CityBikes.Tests.csproj -c Release
-py -m unittest discover -s tests -v
-node --experimental-vm-modules --test CityBikes/UI/inventory-bars.test.mjs
-.\tests\Test-LocalBuildFiles.ps1
-.\tests\Test-InstallNaming.ps1
-```
-
-The game project imports `Mod.props` and `Mod.targets` from the installed CS2 toolchain through the user environment variable `CSII_TOOLPATH`. It references installed Game/Colossal/Unity assemblies without copying them. The csproj declares `net472`; the installed toolchain can override the output framework, so inspect build output. The C# regression harness targets `net8.0`. C# language version is 11. Verify game metadata and installed assemblies before relying on API assumptions.
-
-The official postprocessor and Burst steps run during the game build. UI is a checked-in `.mjs` module copied by the build; logo/sign PNGs are embedded resources. Build output belongs in `CityBikes/artifacts/local-mods/BikesharePrototype`, never the live Mods directory. Run checks appropriate to the change and report fresh results. A successful build or regression suite does not prove live gameplay works.
+Build into `CityBikes/artifacts/local-mods/BikesharePrototype`. Keep build output out of the live Mods directory.
 
 ## Installation and city safety
 
@@ -74,12 +58,12 @@ Prefer live CS2 MCP state and targeted inspection. Runtime files are under `%USE
 
 Compare simulation frame progression with service snapshot progression across multiple snapshots. `RackReturnPathSystem` and branding can remain active when the main service has stopped. Fresh timestamps alone do not establish healthy rentals or collection.
 
-For rental/distribution changes, verify advancing rental pickup/movement observations, physical `bike_loaded`/`bike_delivered` events, conserved fleet totals and absence of a global service-stop error. Check vehicle `Transform` availability before reading diagnostic positions. Preserve original errors when reporting fails, contain failures per tour and keep distribution retries from stopping rentals. Treat unavailable station prefabs as recoverable and retry discovery safely.
+For rental/distribution changes, verify advancing rental pickup/movement observations, physical `bike_loaded`/`bike_delivered` events, conserved fleet totals and absence of a global service-stop error. Check vehicle `Transform` availability before reading diagnostic positions. Preserve original errors when reporting fails, contain failures per tour and keep distribution retries from stopping rentals.
 
 Report build, regression and live validation separately. Do not claim runtime recovery from old logs, an installed DLL or a successful build. Bound live tests and state what they exercised; a short new-tour test does not certify every route or historical cargo state.
 
-## Supporting documentation and working style
+## Working style
 
-Read `CityBikes/DISTRIBUTION.md` for service design and `docs/superpowers/` for relevant design/implementation notes. Prototype documentation may describe experiments; current compiled source and fresh runtime evidence take precedence. Keep incident timelines and validation records in task-specific documentation rather than this guide.
+Use [the playtest checklist](CityBikes/PLAYTEST.md) for runtime verification. Current compiled source and fresh runtime evidence take precedence over old reports. Keep incident timelines out of standing instructions.
 
 Give brief, regular updates with concrete evidence. Preserve the user's city and keep usage modest. Avoid open-ended audits, broad test campaigns and multiple agents for routine fixes.

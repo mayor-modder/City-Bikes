@@ -247,7 +247,7 @@ test("City Bikes toolbar opens a dedicated panel with fare, real history and ope
     monthToDate: {month: 0, pickups: 8, rentalIncome: 120, fleetMaintenance: 30, stationUpkeep: 150, net: -60},
     lastCompleteMonth: {month: -1, pickups: 10, rentalIncome: 100, fleetMaintenance: 10, stationUpkeep: 120, net: -30, suggestedFare: 13}
   };
-  bindings.fleetStatus = {total: 100, rented: 28, available: 72, stationCount: 4,
+  bindings.fleetStatus = {vanAvailable: true, total: 100, rented: 28, available: 72, stationCount: 4,
     emptyStations: [
       {entity: {index: 1, version: 1}, name: "Cedar Street", address: "12 East Road"},
       {entity: {index: 2, version: 4}, name: "Market Square"}
@@ -291,6 +291,12 @@ test("City Bikes toolbar opens a dedicated panel with fare, real history and ope
   const fleet = pane.find(node => /Fleet status/.test(labels(node.type(node.props))));
   const fleetCard = fleet.type(fleet.props);
   assert.match(labels(fleetCard), /Total vehicles\s+100\s+Rented\s+28\s+Available\s+72/);
+  const follow = collect(fleetCard, node => node.type === "Button" && labels(node) === "Follow a delivery vehicle")[0];
+  follow.props.onSelect();
+  assert.deepEqual(calls.pop(), ["CityBikes", "followVan"]);
+  const idle = fleet.type({fleet: {...fleet.props.fleet, vanAvailable: false}});
+  assert.match(labels(idle), /No active delivery vehicles/);
+  assert.doesNotMatch(labels(idle), /Follow a delivery vehicle/);
   const accordion = collect(fleetCard, node => node.type === "InfoSectionFoldout")[0];
   assert.equal(accordion.props.header, "2 of 4 stations empty");
   assert.equal(collect(fleetCard, node => node.type === "Scrollable").length, 0);

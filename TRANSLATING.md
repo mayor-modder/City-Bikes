@@ -1,6 +1,6 @@
 # City Bikes translations
 
-City Bikes 1.0.0 includes the original English text and 11 unreviewed AI translations. Even if Crowdin shows **100% translated**, you can still suggest more natural wording or correct mistakes.
+The mod ships in 12 languages. The initial translations from English were AI-generated. You can suggest corrections even when Crowdin shows **100% translated**.
 
 ## Suggest a correction
 
@@ -12,7 +12,7 @@ A proofreader reviews suggestions in Crowdin. Approved corrections reach players
 
 ## Writing tips
 
-- Keep City Bikes as the mod name. The artwork on station signs is maintained separately.
+- Keep City Bikes as the mod name. Lettering on signs and vans is maintained separately.
 - Keep placeholders such as `{count}` and `{capacity}` exactly as written, including the braces. You can move them to suit the sentence. Use a short label followed by a number if a noun would need several plural forms.
 - The station count means vehicles people can borrow there now. The citywide count also includes vehicles in transit. Reserved vehicles count as rented.
 - A collection is a pickup by a service vehicle. A rental starts when a rider picks up a bike or scooter. Recovery means retrieving cargo after losing a delivery vehicle.
@@ -20,7 +20,7 @@ A proofreader reviews suggestions in Crowdin. Approved corrections reach players
 
 ## For maintainers
 
-Review language requests in Crowdin. If you miss a request, check **Users & Roles** in your [Crowdin notification settings](https://support.crowdin.com/account-notifications/). Approving a [join request](https://support.crowdin.com/project-settings/security-permissions/) lets that person suggest translations for the language. A project owner or proofreader reviews the wording separately and approves the version to include in the mod.
+Approve language requests in Crowdin so contributors can suggest edits. A proofreader or project owner must approve the wording separately.
 
 ### Import approved corrections
 
@@ -34,7 +34,7 @@ node check-locales.mjs
 node --experimental-vm-modules --test CityBikes/UI/*.test.mjs tests/translations.test.mjs
 ```
 
-Preview lists affected keys. The second command downloads the latest approvals again, validates the entire batch and replaces only the approved keys. Review the diff before committing. If one German label is approved, every other German label keeps its existing translation. Neither command uploads files or changes approvals.
+Review the preview before importing. The second command downloads approvals again, validates the batch and updates only approved keys. Neither command uploads files or changes approvals.
 
 The script uses a fresh temporary directory and combines [`--export-only-approved` and `--skip-untranslated-strings`](https://crowdin.github.io/crowdin-cli/commands/crowdin-download). Using only the first flag would fill unapproved entries with English. The importer maps the export folders to game locales, including `zh-CN` to `zh-HANS` and `zh-TW` to `zh-HANT`. Keep the checked-in translations when Crowdin has no new approvals. Never replace them with a full project export during a routine sync.
 

@@ -4,13 +4,14 @@ using UnityEngine;
 namespace Bikeshareprototype;
 public partial class CityBikesBrandingSystem
 {
-    // Logos only. The container body is part of the native vehicle prefab, never a MeshRenderer here.
+    // Keep the native body and attach the shared print to the moving trailer.
     private GameObject TruckContainer(Entity trailer)
     {
         var native=World.GetOrCreateSystemManaged<HeavyCollectorPrefabSystem>();
         var container=native.ContainerPrefab??throw new InvalidOperationException("Native container geometry is not ready");
         var root=new GameObject("CityBikes_ContainerLogos_"+VanProbeJournal.Key(trailer)){hideFlags=HideFlags.HideAndDontSave};
         var offset=V(native.ContainerOffset);var min=V(native.ContainerMin);var max=V(native.ContainerMax);
+        if (TryApplyTruckWrap(root, native, offset, min, max)) return root;
         var margin=_control.truckLogoMargin>0?_control.truckLogoMargin:0.25f;
         var sideWidth=_control.truckLogoWidth>0?_control.truckLogoWidth:1.1f;
         var rearWidth=Mathf.Min(sideWidth,(max.x-min.x)/2-margin-0.08f);

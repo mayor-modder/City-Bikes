@@ -24,6 +24,8 @@ namespace Bikeshareprototype;
 public sealed class CityBikesBrandingControl
 {
     public bool enabled = true;
+    public bool vanWrap = true;
+    public bool vanRoofLettering = true;
     public string signPrefab = "";
     public string shaderName = "";
     public float sideX = 0, sideY = 1.98f, sideZ = -0.5f, sideWidth = 1.1f;
@@ -104,6 +106,8 @@ public partial class CityBikesBrandingSystem : GameSystemBase
     {
         foreach (var item in _vanLogos.Values.Concat(_signs.Values)) if (item != null) Object.Destroy(item);
         _vanLogos.Clear(); _signs.Clear(); _signOffsets.Clear();
+        ClearVanWrap();
+        ClearTruckWrap();
     }
 
     private static Vector3 V(float3 p) => new Vector3(p.x, p.y, p.z);
@@ -129,7 +133,7 @@ public partial class CityBikesBrandingSystem : GameSystemBase
         using var bytes = new MemoryStream(); stream.CopyTo(bytes);
         _logo = new Texture2D(2, 2, TextureFormat.RGBA32, true, false) { name = "CityBikesLogo", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
         if (!ImageConversion.LoadImage(_logo, bytes.ToArray(), false)) throw new InvalidDataException("Logo PNG could not be decoded.");
-        _letterMesh = BuildLetterMesh(_logo);
+        _letterMesh = BuildLetterMesh(_logo.GetPixels32(), _logo.width, _logo.height);
         _logoMaterial = MakeMaterial(shader, Color.white, null);
         Mod.Log.Debug($"City Bikes van material: letterGeometry=True; texture={_logo.format}; src={_logoMaterial.GetFloat("_SrcBlend")}; dst={_logoMaterial.GetFloat("_DstBlend")}; zwrite={_logoMaterial.GetFloat("_ZWrite")}; keywords={string.Join(",", _logoMaterial.shaderKeywords)}");
         RefreshStationSign();
@@ -147,19 +151,18 @@ public partial class CityBikesBrandingSystem : GameSystemBase
 
     // Only the opaque pixels have geometry. Transparent areas cannot cover paint or reflections,
     // even when a shipped shader lacks its runtime alpha variants. Share this mesh across all vans.
-    private static Mesh BuildLetterMesh(Texture2D logo)
+    private static Mesh BuildLetterMesh(Color32[] pixels, int width, int height, Mesh? target = null)
     {
-        var pixels = logo.GetPixels32();
         var rectangles = new List<int[]>();
         var previous = new Dictionary<long, int>();
-        for (var y = 0; y < logo.height; y++)
+        for (var y = 0; y < height; y++)
         {
             var current = new Dictionary<long, int>();
-            for (var x = 0; x < logo.width;)
+            for (var x = 0; x < width;)
             {
-                if (pixels[y * logo.width + x].a < 128) { x++; continue; }
+                if (pixels[y * width + x].a < 128) { x++; continue; }
                 var start = x++;
-                while (x < logo.width && pixels[y * logo.width + x].a >= 128) x++;
+                while (x < width && pixels[y * width + x].a >= 128) x++;
                 var key = ((long)start << 32) | (uint)x;
                 if (previous.TryGetValue(key, out var index)) rectangles[index][3] = y + 1;
                 else { index = rectangles.Count; rectangles.Add(new[] { start, y, x, y + 1 }); }
@@ -171,17 +174,18 @@ public partial class CityBikesBrandingSystem : GameSystemBase
         var triangles = new List<int>();
         foreach (var r in rectangles)
         {
-            var left = (float)r[0] / logo.width - 0.5f;
-            var bottom = (float)r[1] / logo.height - 0.5f;
-            var right = (float)r[2] / logo.width - 0.5f;
-            var top = (float)r[3] / logo.height - 0.5f;
+            var left = (float)r[0] / width - 0.5f;
+            var bottom = (float)r[1] / height - 0.5f;
+            var right = (float)r[2] / width - 0.5f;
+            var top = (float)r[3] / height - 0.5f;
             var i = vertices.Count;
             vertices.Add(new Vector3(left, bottom, 0)); vertices.Add(new Vector3(left, top, 0));
             vertices.Add(new Vector3(right, top, 0)); vertices.Add(new Vector3(right, bottom, 0));
             triangles.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
         }
-        var mesh = new Mesh { name = "CityBikesLettering", hideFlags = HideFlags.HideAndDontSave,
+        var mesh = target ?? new Mesh { name = "CityBikesLettering", hideFlags = HideFlags.HideAndDontSave,
             indexFormat = IndexFormat.UInt32 };
+        if (target != null) mesh.Clear();
         mesh.SetVertices(vertices); mesh.SetTriangles(triangles, 0);
         mesh.RecalculateNormals(); mesh.RecalculateBounds();
         Mod.Log.Debug($"City Bikes lettering mesh: {rectangles.Count} rectangles, {triangles.Count / 3} triangles; transparent pixels have no surface.");
@@ -207,14 +211,14 @@ public partial class CityBikesBrandingSystem : GameSystemBase
         return material;
     }
 
-    private GameObject Panel(GameObject parent, string name, Vector3 position, Quaternion rotation, float width, bool sign = false)
+    private GameObject Panel(GameObject parent, string name, Vector3 position, Quaternion rotation, float width, bool sign = false, Mesh? lettering = null)
     {
         var panel = new GameObject(name) { hideFlags = HideFlags.HideAndDontSave };
         panel.transform.SetParent(parent.transform, false);
         panel.transform.localPosition = position; panel.transform.localRotation = rotation;
         var texture = sign ? _signArt! : _logo!;
         panel.transform.localScale = new Vector3(width, width * texture.height / texture.width, 1);
-        panel.AddComponent<MeshFilter>().sharedMesh = sign ? _quad : _letterMesh;
+        panel.AddComponent<MeshFilter>().sharedMesh = sign ? _quad : (lettering ?? _letterMesh);
         var renderer = panel.AddComponent<MeshRenderer>(); renderer.sharedMaterial = sign ? _signMaterial : _logoMaterial;
         renderer.shadowCastingMode = ShadowCastingMode.Off;
         return panel;
@@ -225,6 +229,7 @@ public partial class CityBikesBrandingSystem : GameSystemBase
     {
         var root = new GameObject("CityBikes_Van_" + VanProbeJournal.Key(van)) { hideFlags = HideFlags.HideAndDontSave };
         var prefab = EntityManager.GetComponentData<PrefabRef>(van).m_Prefab;
+        if (TryApplyVanWrap(root, prefab)) return root;
         var bounds = EntityManager.GetComponentData<ObjectGeometryData>(prefab).m_Bounds;
         var sideX = _control.sideX == 0 ? bounds.max.x * 0.9f : _control.sideX;
         var rearZ = _control.rearZ == 0 ? bounds.min.z - 0.006f : _control.rearZ;
@@ -244,9 +249,10 @@ public partial class CityBikesBrandingSystem : GameSystemBase
             if (_control.rearZ == 0)
                 FitToBody(geometry, new Vector3(rear.x, rear.y, bounds.min.z-1), Vector3.forward, ref rear, ref rearRotation);
         }
-        Panel(root, "LeftLogo", left, leftRotation, _control.sideWidth);
-        Panel(root, "RightLogo", right, rightRotation, _control.sideWidth);
-        Panel(root, "RearLogo", rear, rearRotation, _control.rearWidth);
+        var lettering = PlainVanLetters();
+        Panel(root, "LeftLogo", left, leftRotation, _control.sideWidth, lettering: lettering);
+        Panel(root, "RightLogo", right, rightRotation, _control.sideWidth, lettering: lettering);
+        Panel(root, "RearLogo", rear, rearRotation, _control.rearWidth, lettering: lettering);
         Mod.Log.Debug($"City Bikes body-fitted panels: left={left}, right={right}, rear={rear}; logo surface={_logoMaterial!.GetFloat("_SurfaceType")}, queue={_logoMaterial.renderQueue}");
         Mod.Log.Debug($"City Bikes van branding {VanProbeJournal.Key(van)}; native bounds min={bounds.min} max={bounds.max}");
         return root;
@@ -300,23 +306,24 @@ public partial class CityBikesBrandingSystem : GameSystemBase
 
     private void FocusDemoVan(Entity van)
     {
-        var service = World.GetExistingSystemManaged<BikeshareProbeSystem>();
-        var transport = World.GetExistingSystemManaged<DistributionVanSystem>();
-        var active = transport?.Trips.FirstOrDefault(t => t.Van != Entity.Null && t.State != 4)?.Van ?? Entity.Null;
-        var serviceFollow = service != null && service.FollowDistributionVan && active == van;
-        var probeFollow = _control.focusVan && World.GetOrCreateSystemManaged<VanProbeSystem>().Van == van;
-        if ((!serviceFollow && !probeFollow) || _focusedVan == van) return;
-        var camera = World.GetOrCreateSystemManaged<CameraUpdateSystem>();
+        if (!_control.focusVan || _focusedVan == van || World.GetOrCreateSystemManaged<VanProbeSystem>().Van != van) return;
+        if (FollowVehicle(World.GetOrCreateSystemManaged<CameraUpdateSystem>(), van)) _focusedVan = van;
+    }
+
+    internal static bool FollowVehicle(CameraUpdateSystem camera, Entity van)
+    {
         var orbit = camera.orbitCameraController;
-        if (orbit == null) return;
+        if (orbit == null) return false;
+        var current = camera.activeCameraController;
+        var rotation = current?.rotation ?? Vector3.zero;
         orbit.followedEntity = van;
-        if (camera.activeCameraController != null) orbit.TryMatchPosition(camera.activeCameraController);
+        if (current != null) orbit.TryMatchPosition(current);
         orbit.mode = OrbitCameraController.Mode.Follow;
-        orbit.zoom = 14;
-        orbit.rotation = new Vector3(25,120,0);
+        orbit.zoom = 102f;
+        // Straight down, Unity can express part of the map heading as roll.
+        orbit.rotation = new Vector3(90f, rotation.y - rotation.z, 0f);
         camera.activeCameraController = orbit;
-        _focusedVan = van;
-        Mod.Log.Debug("City Bikes preview camera follows " + VanProbeJournal.Key(van));
+        return true;
     }
 
     private void ChooseSignSource()
@@ -470,7 +477,7 @@ public partial class CityBikesBrandingSystem : GameSystemBase
                         RefreshSignOffset(entity, prefab, sign, pose);
                     }
                 }
-                if(CityBikesDiagnostics.Enabled)File.WriteAllText(_statusPath, $"Enabled={_control.enabled}; shader={_logoMaterial?.shader.name}; vanLogos={_vanLogos.Count}; stationSigns={_signs.Values.Count(s => s != null && s.activeSelf)}; source={_signSource?.name}; stationLanguage={_stationLanguage}\n");
+                if(CityBikesDiagnostics.Enabled)File.WriteAllText(_statusPath, $"Enabled={_control.enabled}; shader={_logoMaterial?.shader.name}; vanLogos={_vanLogos.Count}; stationSigns={_signs.Values.Count(s => s != null && s.activeSelf)}; source={_signSource?.name}; stationLanguage={_stationLanguage}; vanWrap={VanWrapStatus}; vanLanguage={_vanLanguage}; truckWrap={TruckWrapStatus}; roofLettering={_control.vanRoofLettering}\n");
             }
             if (!_control.enabled) return;
             foreach (var entity in _signs.Keys.ToArray())

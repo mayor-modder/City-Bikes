@@ -380,6 +380,38 @@ def circulation_trace():
 
 
 class CirculationEvidenceTests(unittest.TestCase):
+    @staticmethod
+    def closed_account_reuse():
+        rows = circulation_trace()
+        account = dict(rows[0], eventName='provider_baseline', sourceStation='0:0',
+                       fleetSize=1, available=1, idle=1, stored=0, leases=[
+                           dict(token='a', state=3, citizen='a:1', bike='a:2',
+                                pickup='0:0', lane='return-lane:1')])
+        offer = dict(rows[5], sourceStation='0:0', pickup='0:0', stored=0, available=0)
+        return [account, offer]
+
+    def test_removed_station_can_still_lend_a_verified_local_return(self):
+        result = provider.verify(self.closed_account_reuse())
+        self.assertEqual('incomplete', result['status'], result)
+        self.assertEqual(2, result['observations'])
+
+    def test_stationless_offer_requires_same_returned_bike_lane_and_borrower_identity(self):
+        for key, value in (('citizen', '0:0'), ('bike', '0:0'), ('bike', 'other:2'),
+                           ('reusedFrom', ''), ('parkingLane', 'other:1')):
+            with self.subTest(key=key, value=value):
+                rows = self.closed_account_reuse()
+                rows[1][key] = value
+                self.assertEqual('failed', provider.verify(rows)['status'])
+        for key, value in (('lane', '0:0'), ('pickup', 'station:1')):
+            rows = self.closed_account_reuse()
+            rows[0]['leases'][0][key] = value
+            rows[1]['parkingLane'] = rows[0]['leases'][0]['lane']
+            self.assertEqual('failed', provider.verify(rows)['status'])
+        rows = self.closed_account_reuse()
+        for row in rows:
+            row['sourceStation'] = 'station:1'
+        self.assertEqual('failed', provider.verify(rows)['status'])
+
     def test_native_building_capacity_above_100_is_supported(self):
         rows = trace()
         for row in rows:

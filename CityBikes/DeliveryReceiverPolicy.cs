@@ -18,13 +18,20 @@ internal sealed class DeliveryReceiverChoice
 }
 internal static class DeliveryReceiverPolicy
 {
+    internal static bool CanUseAssigned(DistributionTour tour, DeliveryReceiverCandidate station, int cargo, float travelled) =>
+        !station.DonorStock && station.Id == tour.DestinationEpoch && DistributionPolicy.CanReceiveLoad(cargo, station.Slots) &&
+        Feasible(station, travelled, tour.TripBudget, tour.FallbackDistance, tour.LocalRound, tour.SearchingWiderDelivery);
+
     internal static DeliveryReceiverChoice ChoosePage(DistributionTour tour,IReadOnlyList<DeliveryReceiverCandidate> candidates,
-        int cargo,float travelled,uint frame)
+        int cargo,float travelled,uint frame,bool leavingStreet=false)
     {
         var choice=Choose(candidates,tour.DestinationEpoch,cargo,travelled,tour.TripBudget,tour.FallbackDistance,tour.LocalRound,
-            tour.SearchingWiderDelivery,waitForOriginal:!tour.DeliveryReceivers.WaitExpired(frame));
-        if(choice.Receiver!=null)
+            tour.SearchingWiderDelivery,waitForOriginal:!leavingStreet&&!tour.DeliveryReceivers.WaitExpired(frame));
+        if(choice.Receiver!=null || leavingStreet)
         {
+            // A street stop must leave time for the native departure path.
+            // With no confirmed alternative the caller drives back to a depot.
+            choice.Pending=false;
             tour.DeliveryReceivers.Reset();
             tour.SearchingWiderDelivery=false;
             return choice;

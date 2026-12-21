@@ -22,14 +22,6 @@ public struct CityBikesCollectionArea : IComponentData,ISerializable
     public void Serialize<TWriter>(TWriter w) where TWriter:IWriter=>w.Write(Marker);
     public void Deserialize<TReader>(TReader r) where TReader:IReader=>r.Read(out Marker);
 }
-internal sealed class CollectionAnchor
-{
-    public string Key="";
-    public Entity Target;
-    public float3 Position;
-    public Entity RoadLane;
-    public float CurvePosition;
-}
 public partial class DistributionVanSystem
 {
     private sealed class RoadEstimate
@@ -90,7 +82,8 @@ public partial class DistributionVanSystem
 
     internal void BeginCollectionPlanning(uint frame)
     {
-        if(_costFrame/512==frame/512)return;
+        const uint interval = CollectionSeedSearch.DispatchIntervalFrames;
+        if (_costFrame / interval == frame / interval) return;
         _costFrame=frame;_costRequests=0;
         if(_bikeAnchors.Count>4096)_bikeAnchors.Clear();
         _pendingAnchors.Clear();
@@ -188,10 +181,21 @@ public partial class DistributionVanSystem
         EntityManager.SetComponentData(marker,access);
         return marker;
     }
-    internal bool TryCollectionArea(Entity target,float3 position,out CollectionAnchor anchor)
+    internal bool TryCollectionArea(DistributionTour tour, out CollectionAnchor anchor)
     {
-        anchor=null!;
-        return TryCollectionAnchor(target,out anchor)&&math.distancesq(anchor.Position,position)<1&&ValidCollectionAnchor(anchor);
+        // The durable marker identifies the area after a reload. While the
+        // original lane point is still valid, use its already priced road legs.
+        var target = tour.CollectionArea;
+        if (!TryCollectionAnchor(target, out anchor) ||
+            !(math.distancesq(anchor.Position, tour.AreaPosition) < 1) || !ValidCollectionAnchor(anchor)) return false;
+        if (tour.PlannedArea is { } planned && EntityManager.HasComponent<CityBikesCollectionArea>(target))
+        {
+            var access = EntityManager.GetComponentData<AccessLane>(target);
+            if (planned.MatchesArea(access.m_Lane, access.m_CurvePos, anchor.Position) && ValidCollectionAnchor(planned))
+                anchor = planned;
+            else tour.PlannedArea = null;
+        }
+        return true;
     }
     internal void ReleaseCollectionArea(Entity target)
     {
@@ -238,11 +242,11 @@ public partial class DistributionVanSystem
     internal bool CanAnchorTruck(CollectionAnchor anchor)
     {
         if (anchor.RoadLane != Entity.Null)
-            return OffStreetGeometry(anchor.RoadLane, anchor.CurvePosition, out _, out _, heavy: true);
+            return LoadingGeometry(anchor.RoadLane, anchor.CurvePosition, out _, heavy: true);
         if (!Live(anchor.Target) || !EntityManager.HasComponent<CityBikesRecoveryPoint>(anchor.Target)) return true;
         if (!EntityManager.HasComponent<AccessLane>(anchor.Target)) return false;
         var access = EntityManager.GetComponentData<AccessLane>(anchor.Target);
-        return OffStreetGeometry(access.m_Lane, access.m_CurvePos, out _, out _, heavy: true);
+        return LoadingGeometry(access.m_Lane, access.m_CurvePos, out _, heavy: true);
     }
 
     internal float CollectionRoadDistance(CollectionAnchor from,CollectionAnchor to,bool heavy)

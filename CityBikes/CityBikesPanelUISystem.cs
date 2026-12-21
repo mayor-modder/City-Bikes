@@ -6,6 +6,7 @@ using Colossal.Serialization.Entities;
 using Colossal.UI.Binding;
 using Game;
 using Game.Buildings;
+using Game.Rendering;
 using Game.SceneFlow;
 using Game.UI;
 using Unity.Entities;
@@ -22,6 +23,8 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
     private RawValueBinding _dashboard = null!;
     private RawValueBinding _budgetRates = null!;
     private RawValueBinding _fleetStatus = null!;
+    private Entity _lastDeliveryVehicle;
+    private bool _publishedDeliveryVehicleAvailable;
     private NameSystem _names = null!;
     private readonly List<Entity> _emptyStations = new();
     private readonly List<Entity> _publishedEmptyStations = new();
@@ -46,6 +49,7 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
         AddBinding(_budgetRates = new RawValueBinding(Group, "budgetRates", WriteBudgetRates));
         AddBinding(_fleetStatus = new RawValueBinding(Group, "fleetStatus", WriteFleetStatus));
         AddBinding(new TriggerBinding<bool>(Group, "setPanelVisible", SetVisible));
+        AddBinding(new TriggerBinding(Group, "followVan", FollowDeliveryVehicle));
         AddBinding(new TriggerBinding<int>(Group, "setFare", SetFare));
     }
 
@@ -56,6 +60,7 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
         _nextRefresh = 0;
         _publishedBudgetRates = null;
         _publishedFleet = null;
+        _lastDeliveryVehicle = Entity.Null;
         _publishedEmptyStations.Clear();
     }
 
@@ -76,7 +81,8 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
         _nextRefresh = now + Stopwatch.Frequency / 4;
         if (_budgetRates.active && _service.NativeBudgetRates() != _publishedBudgetRates) _budgetRates.Update();
         if (_fleetStatus.active &&
-            (_service.ReadFleetStatus(_emptyStations) != _publishedFleet || !_emptyStations.SequenceEqual(_publishedEmptyStations)))
+            (_service.ReadFleetStatus(_emptyStations) != _publishedFleet || !_emptyStations.SequenceEqual(_publishedEmptyStations) ||
+             _publishedDeliveryVehicleAvailable != (NextDeliveryVehicle() != Entity.Null)))
             _fleetStatus.Update();
         if (!_dashboard.active) return;
         var (open, last) = _service.OperatingBudget();
@@ -87,6 +93,33 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
     }
 
     private void SetVisible(bool open) => _visible.Update(open && InGame);
+
+    private Entity NextDeliveryVehicle()
+    {
+        var transport = World.GetExistingSystemManaged<DistributionVanSystem>();
+        if (transport == null) return Entity.Null;
+        Entity first = Entity.Null;
+        bool afterLast = false;
+        foreach (var trip in transport.Trips)
+        {
+            // The trip stores the powered vehicle (van or tractor) in Van.
+            if (trip.State >= 3 || !transport.OwnsVehicle(trip) ||
+                !EntityManager.HasComponent<Game.Objects.Transform>(trip.Van)) continue;
+            if (first == Entity.Null) first = trip.Van;
+            if (afterLast) return trip.Van;
+            afterLast = trip.Van == _lastDeliveryVehicle;
+        }
+        return first;
+    }
+
+    private void FollowDeliveryVehicle()
+    {
+        if (!InGame || !_visible.value) return;
+        var vehicle = NextDeliveryVehicle();
+        if (vehicle == Entity.Null) { _fleetStatus.Update(); return; }
+        if (CityBikesBrandingSystem.FollowVehicle(World.GetOrCreateSystemManaged<CameraUpdateSystem>(), vehicle))
+            _lastDeliveryVehicle = vehicle;
+    }
 
     private void SetFare(int fare)
     {
@@ -126,7 +159,9 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
         _publishedFleet = fleet;
         _publishedEmptyStations.Clear();
         _publishedEmptyStations.AddRange(_emptyStations);
-        writer.MapBegin(5u);
+        writer.MapBegin(6u);
+        writer.Write("vanAvailable");
+        writer.Write(_publishedDeliveryVehicleAvailable = NextDeliveryVehicle() != Entity.Null);
         writer.Write("total");
         writer.Write(fleet.Total);
         writer.Write("rented");
