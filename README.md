@@ -1,33 +1,32 @@
 # City Bikes
 
-City Bikes adds a shared bicycle and scooter service to Cities: Skylines II. Place one of six stations, set a citywide rental fare and follow the fleet on the map. The game chooses riders' routes. Vans and trucks move vehicles between stations and collect them from racks.
+City Bikes brings shared bicycles and scooters to Cities: Skylines II.
 
 ## Getting started
 
-City Bikes 1.0.0 is built for Cities: Skylines II 1.7.0f1. Back up your city before placing your first station so you have a save you can play without the mod.
+Subscribe on [Paradox Mods](https://mods.paradoxplaza.com/mods/173041/Windows) and enable City Bikes in your playset. Save a separate copy of your city first. You’ll need that copy if you want to play without the mod later.
 
-Choose your first station from the **Parking Facilities** menu. Place it near a busy footpath and a bike route, with access to a local street for delivery vans. Select the bicycle icon in the upper-left toolbar to set the fare and track rentals.
+1. **Place a station.** Open **Roads → Parking Spaces** (the P tab) and choose one of six City Bikes stations. Make sure delivery vans can reach the station from a local street.
+2. **Set the fare.** Select the bicycle icon in the upper-left toolbar. Set a citywide fare or make rides free.
+3. **Follow the fleet.** Vans and trucks refill busy stations. Expand the list under **Fleet status** and select an empty station to find it on the map.
 
-The [player guide](docs/PLAYER_GUIDE.md) explains how fares work, how vans restock stations and what to do if a delivery stalls. See the [changelog](CHANGELOG.md) for what’s included in 1.0.0.
+The [player guide](docs/PLAYER_GUIDE.md) explains how fares work, how vans restock stations and what to do if a delivery stalls. [Report a problem](https://github.com/mayor-modder/City-Bikes/issues/new?template=city-bikes.yml) or read the [changelog](CHANGELOG.md).
 
 ## Translations
 
-City Bikes follows the game's interface language. Version 1.0.0 includes English and 11 AI-generated translations awaiting human review. Choose your language in the [public Crowdin project](https://crowdin.com/project/city-bikes) to suggest a correction. The [translation guide](TRANSLATING.md) explains how to join, suggest edits and bring approved changes into the next build.
+City Bikes follows the game’s interface language. [Suggest a translation on Crowdin](https://crowdin.com/project/city-bikes) or read the [translation guide](TRANSLATING.md).
 
 ## License
 
 City Bikes code and original artwork, including the logo, sign, station icons and listing thumbnail, are covered by the [MIT License](LICENSE). The toolbar icon has a [separate Apache 2.0 license](CityBikes/UI/material-icons.LICENSE.txt). City Bikes uses the models from the installed game. See the [artwork notes](docs/ARTWORK.md).
 
-## Layout
+## Contributing
 
-- `CityBikes/`: mod source, branding assets, UI, build and local install script.
-- `CityBikes.Tests/`: C# inventory, routing and recovery regression harness. The sibling `BikesharePrototype/` and `BikesharePrototype.Tests/` trees are historical.
-- `tests/`: Python evidence and lifecycle tests and PowerShell installer checks.
-- `docs/superpowers/`: design and implementation notes.
+Work in `CityBikes/`. The [source map](CityBikes/README.md) lists the files for each feature. The `BikesharePrototype/` tree is archived.
 
 ## Build and test
 
-Use the configured Cities: Skylines II modding toolchain, Python and Node.js 22 or later. Building from the checked-in catalogs requires no Crowdin credentials.
+On Windows, set up the Cities: Skylines II modding toolchain, .NET 8 SDK, Python and Node.js 22 or later. The build imports the game tools from `CSII_TOOLPATH`. Run these commands in PowerShell from the repository root. You don’t need Crowdin credentials.
 
 ```powershell
 dotnet build CityBikes/CityBikes.csproj -c Release --maxcpucount:1
@@ -40,8 +39,10 @@ node --experimental-vm-modules --test CityBikes/UI/*.test.mjs tests/translations
 .\tests\Test-ReleaseFiles.ps1
 ```
 
-Build output stays under `CityBikes/artifacts/local-mods/BikesharePrototype`. Close CS2 before explicitly running `CityBikes/Install-Local.ps1 -Replace`. Moving this source project does not change the installed mod or saved cities.
+The build writes to `CityBikes/artifacts/local-mods/BikesharePrototype`. To test locally, close Cities II and run `.\CityBikes\Install-Local.ps1 -Replace`. The installer backs up the previous local build and checks the installed DLL. Enable only one copy of the mod. Follow the [playtest checklist](CityBikes/PLAYTEST.md) on a separate save.
 
 ## Preparing a local candidate
 
-After a public Release build, run `.\CityBikes\Prepare-Release.ps1`. It snapshots the source, builds a fresh package under `CityBikes/artifacts/release`, checks metadata and build paths, and writes separate source and package manifests. Install the staged `City Bikes` folder with the game closed and test it on a separate city copy. Run `.\CityBikes\Prepare-Release.ps1 -Archive -StageId <stage-id>` with the ID printed at staging. This checks the license and file hashes and packages those same files locally. It does not contact a publishing service. See [distribution](CityBikes/DISTRIBUTION.md) for the event checks and [artwork](docs/ARTWORK.md) for attribution.
+1. Run `.\CityBikes\Prepare-Release.ps1`. It snapshots the source, builds a package under `CityBikes/artifacts/release` and prints a stage ID.
+2. With the game closed, install the staged **City Bikes** folder and test that copy.
+3. Run `.\CityBikes\Prepare-Release.ps1 -Archive -StageId <stage-id>` with the printed ID. This verifies the license and hashes and archives the tested files locally without publishing.

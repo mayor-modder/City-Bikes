@@ -233,7 +233,14 @@ def verify(rows, require_reuse=False, require_collection=False, exclude_changed_
                     pool['sourceLanes'].add(pool['sourceLane'])
                 if lease_id in leases or any(v['identity'][1] == identity[1] for v in leases.values()):
                     return fail('Duplicate bicycle or lease.')
-                if any(not value or value == '0:0' for value in identity):
+                # Once a station closes, a deployed bike can still be borrowed
+                # where it was returned. The checks above bind it to the same
+                # account, idle lease, physical bike and unchanged parking lane.
+                closed_reuse = (previous is not None and
+                                pool['source'] == identity[2] == previous['identity'][2] == '0:0' and
+                                previous.get('lane') not in (None, '', '0:0'))
+                if (any(not value or value == '0:0' for value in identity[:2]) or
+                        (not identity[2] or identity[2] == '0:0') and not closed_reuse):
                     return fail('Missing borrower, bicycle, or station identity.')
                 if not row.get('target') or row['target'] == '0:0' or row.get('currentPurpose') not in purposes:
                     return fail('Missing native trip destination or purpose.')

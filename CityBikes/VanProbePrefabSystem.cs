@@ -30,6 +30,7 @@ public sealed class VanProbeVehicleComponent : ComponentBase
 public partial class VanProbePrefabSystem : GameSystemBase
 {
     public const string PrefabName = "BikesharePrototype_EmptyVanProbe";
+    internal bool UsesNorthAmericanBody { get; private set; }
     private PrefabSystem _prefabs = null!;
     private EntityQuery _cars;
     private bool _registered;
@@ -72,6 +73,7 @@ public partial class VanProbePrefabSystem : GameSystemBase
             clone.AddOrGetComponent<VanProbeVehicleComponent>();
             if (!_prefabs.AddPrefab(clone))
                 throw new InvalidOperationException("Could not register isolated van probe prefab.");
+            UsesNorthAmericanBody = source.name == "NA_DeliveryVan01";
             _registered = true;
             foreach (var locale in localization.GetSupportedLocales())
             {

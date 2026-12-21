@@ -29,7 +29,6 @@ public sealed class CityBikesSettings : ModSetting
     [SettingsUISection("Service"), SettingsUISlider(min=0,max=90,step=5)] public int Shortage { get; set; } = 20;
     [SettingsUISection("Service"), SettingsUISlider(min=10,max=100,step=5)] public int DayTarget { get; set; } = 60;
     [SettingsUISection("Service"), SettingsUISlider(min=10,max=100,step=5)] public int NightTarget { get; set; } = 80;
-    [SettingsUISection("Vans"), SettingsUISlider(min=1,max=50,step=1)] public int Capacity { get; set; } = DistributionPolicy.DefaultVanCapacity;
     [SettingsUISection("Vans"), SettingsUISlider(min=1,max=64,step=1)] public int MaxVans { get; set; } = 8;
     [SettingsUISection("Vans"), SettingsUISlider(min=1,max=8,step=1)] public int PerStation { get; set; } = 1;
     [SettingsUISection("Vans"), SettingsUISlider(min=1,max=32,step=1)] public int Stops { get; set; } = 8;
@@ -37,14 +36,13 @@ public sealed class CityBikesSettings : ModSetting
     [SettingsUISection("Vans"), SettingsUISlider(min=100,max=5000,step=50)] public int Locality { get; set; } = 750;
     [SettingsUISection("Vans"), SettingsUISlider(min=500,max=20000,step=100)] public int TripBudget { get; set; } = 2500;
     [SettingsUISection("Vans"), SettingsUISlider(min=100,max=5000,step=50)] public int DeliveryFallback { get; set; } = 1500;
-    [SettingsUISection("Vans")] public bool FollowVan { get; set; } = false;
     [SettingsUISection("Service"), SettingsUIButton] public bool ApplyToCity
     {
         set
         {
             var next=new DistributionSettings {enabled=Collection,nightStart=NightStart,nightEnd=NightEnd,shortagePercent=Shortage,
-                dayTargetPercent=DayTarget,nightTargetPercent=NightTarget,vanCapacity=Capacity,maxVans=MaxVans,
-                vansPerStation=PerStation,maxStops=Stops,focusVan=FollowVan,partialWaitMinutes=PartialWait,localityMetres=Locality,tripBudgetMetres=TripBudget,fallbackMetres=DeliveryFallback};
+                dayTargetPercent=DayTarget,nightTargetPercent=NightTarget,maxVans=MaxVans,
+                vansPerStation=PerStation,maxStops=Stops,partialWaitMinutes=PartialWait,localityMetres=Locality,tripBudgetMetres=TripBudget,fallbackMetres=DeliveryFallback};
             if(!next.Valid()){StatusText="Settings not applied: the day target must exceed the shortage threshold, the night target must be at least the day target, and the start/end hours must differ.";return;}
             Pending=next;PendingLending=Lending;
         }
@@ -53,10 +51,10 @@ public sealed class CityBikesSettings : ModSetting
     [SettingsUISection("Status"), SettingsUIButton, SettingsUIConfirmation] public bool InitializeLegacyStations
     { set { FundRequested=true; } }
     public override void SetDefaults()
-    {Lending=Collection=true;NightStart=1;NightEnd=5;Shortage=20;DayTarget=60;NightTarget=80;Capacity=DistributionPolicy.DefaultVanCapacity;MaxVans=8;PerStation=1;Stops=8;FollowVan=false;PartialWait=5;Locality=750;TripBudget=2500;DeliveryFallback=1500;}
+    {Lending=Collection=true;NightStart=1;NightEnd=5;Shortage=20;DayTarget=60;NightTarget=80;MaxVans=8;PerStation=1;Stops=8;PartialWait=5;Locality=750;TripBudget=2500;DeliveryFallback=1500;}
     internal void ShowSaved(DistributionSettings s,bool lending)
     {Collection=s.enabled;Lending=lending;NightStart=s.nightStart;NightEnd=s.nightEnd;Shortage=s.shortagePercent;DayTarget=s.dayTargetPercent;
-        NightTarget=s.nightTargetPercent;Capacity=s.vanCapacity;MaxVans=s.maxVans;PerStation=s.vansPerStation;Stops=s.maxStops;FollowVan=s.focusVan;PartialWait=s.partialWaitMinutes;Locality=s.localityMetres;TripBudget=s.tripBudgetMetres;DeliveryFallback=s.fallbackMetres;}
+        NightTarget=s.nightTargetPercent;MaxVans=s.maxVans;PerStation=s.vansPerStation;Stops=s.maxStops;PartialWait=s.partialWaitMinutes;Locality=s.localityMetres;TripBudget=s.tripBudgetMetres;DeliveryFallback=s.fallbackMetres;}
     internal void AddLocale()
     {
         var manager=GameManager.instance.localizationManager;
@@ -75,15 +73,13 @@ public sealed class CityBikesSettings : ModSetting
             Label(nameof(Shortage),"Daytime shortage threshold (%)","Dispatch relief when available station stock falls below this percentage.");
             Label(nameof(DayTarget),"Daytime stock target (%)","Deliver toward this percentage of station capacity.");
             Label(nameof(NightTarget),"Overnight stock target (%)","Deliver toward this percentage during the night window.");
-            Label(nameof(Capacity),"Vehicles per van","Maximum finite cargo capacity. Changing this does not discard vehicles already loaded.");
             Label(nameof(MaxVans),"Maximum active vans","Citywide limit on new tours.");
             Label(nameof(PerStation),"Vans per station","Maximum simultaneous tours dispatched by one road-connected station.");
             Label(nameof(Stops),"Pickup stops per tour","Maximum pickup locations planned before a delivery.");
             Label(nameof(PartialWait),"Partial-load wait (game minutes)","Full vans leave immediately. After this much eligible service time, half-full vans may leave. Pauses and closed service periods do not count.");
             Label(nameof(Locality),"Local collection reach (metres)","Every pickup must be within this driving distance of the round's starting area in both directions.");
-            Label(nameof(TripBudget),"Complete trip budget (metres)","Planned driving from depot through pickups and delivery, including the return to depot.");
+            Label(nameof(TripBudget),"Normal round trip (metres)","Includes pickups, delivery and the return trip. Daytime trucks serving low-stock stations can travel up to 12 km even if this limit is lower. The same applies to direct deliveries of 8 or more vehicles to stations that stay empty.");
             Label(nameof(DeliveryFallback),"Fallback delivery reach (metres)","Search up to this distance from the vehicle for a station with free docks. One load can serve several stations.");
-            Label(nameof(FollowVan),"Follow a service van","Keep the camera on an active collection van for inspection.");
             Label(nameof(ApplyToCity),"Apply to this city","Save these settings with the loaded city and resume paused recovery attempts.");
             Label(nameof(TraceRentals),"Trace missing rentals","Record detailed rider and parking state for missing rentals. Requires support diagnostics and adds work each simulation tick. Resets when the game restarts.");
             Label(nameof(FleetStatus),"Fleet status","Shared stock is separate from the building's native parked-vehicle count.");

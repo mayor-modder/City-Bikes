@@ -1,15 +1,16 @@
 # City Bikes artwork
 
-The MIT License in `LICENSE` covers the City Bikes code and original City Bikes artwork, including the wordmark, station sign, station icons and listing thumbnail. The listing cover and the portrait station poster are AI-generated illustrations based on the City Bikes wordmark.
+The MIT license covers the mod’s original artwork, including the wordmark, station sign, van wrap, station icons and listing thumbnail. The cover and station sign use AI-generated illustrations. Building and vehicle models belong to the installed game and are outside this license.
 
-Game models remain part of the installed game and are outside this license.
+The toolbar bicycle uses Google’s Material Icons `directions_bike` under Apache 2.0. Keep `material-icons.LICENSE.txt` in the package.
 
-The six SVG illustrations in the package's `Icons` folder identify the small, medium and large bicycle storage buildings and the three bicycle hubs in the construction menu. Keep that folder beside the mod DLL. The source illustrations are in `CityBikes/Assets/Icons`.
+## Source files
 
-The vehicle wordmark is project-supplied artwork. Both sides of the station sign display the portrait illustration. Their source images are `CityBikes/Assets/Branding/citybikes.png` and `sign.png`. The mod embeds both images. Building and vehicle models come from the installed game.
+- `CityBikes/Assets/Icons` contains six SVGs for the construction menu. Keep the packaged `Icons` folder beside the DLL.
+- `CityBikes/Assets/Branding` contains the wordmark, sign and van wrap. The mod embeds the images and localized lettering. See [the branding guide](https://github.com/mayor-modder/City-Bikes/blob/main/CityBikes/BRANDING.md) for placement and testing.
 
-The sign uses one illustration and a separate two-line caption per language. The captions in `CityBikes/Assets/Branding/Type` are typeset in [Inter ExtraBold 4.1](https://github.com/rsms/inter/releases/tag/v4.1) for Latin and Cyrillic and [Noto Sans CJK Bold](https://github.com/notofonts/noto-cjk) for Japanese, Korean and both Chinese scripts. No fonts are bundled or required at runtime.
+## Station lettering
 
-To revise the lettering, edit `station-signs.json` beside the illustration. With the Cities II modding toolchain configured, run `Render-SignText.ps1 -Inter <path-to-Inter-ExtraBold.ttf>` in PowerShell on Windows. The script uses the regional Noto Sans fonts from the game's UI folder. Check the rendered lines against the skyline and leaves before rebuilding.
+Edit `station-signs.json` in the branding directory. The captions use [Inter ExtraBold 4.1](https://github.com/rsms/inter/releases/tag/v4.1) for Latin and Cyrillic and [Noto Sans CJK Bold](https://github.com/notofonts/noto-cjk) for Japanese, Korean and both Chinese scripts. Players don’t need to install fonts.
 
-The toolbar uses Google's Material Icons `directions_bike` artwork under the Apache License 2.0. The UI embeds the path in an SVG. The package includes the license in `material-icons.LICENSE.txt`.
+From that directory, run `.\Render-SignText.ps1 -Inter <path-to-Inter-ExtraBold.ttf>` in PowerShell with the Cities II toolchain configured. The script reads regional Noto Sans fonts from the game. Check the generated captions in `Type` against the skyline and leaves. Van lettering lives separately in `VanType`.

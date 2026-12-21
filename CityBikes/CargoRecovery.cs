@@ -43,7 +43,7 @@ public partial class BikeshareProbeSystem
             return;
         }
         var day = (uint)TimeSystem.kTicksPerDay;
-        CargoDepotPolicy.TryUseVan(tour, cargo.Count, _distribution.vanCapacity);
+        CargoDepotPolicy.TryUseVan(tour, cargo.Count, DistributionPolicy.VanCapacity);
         // Invalidate the negative cache for the final check. A repaired curb
         // on the deadline must save the load, even with a cached miss.
         if (progress.Age(frame) >= day) transport.ForgetRecoveryAccess(tour.Recovery);

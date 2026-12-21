@@ -42,7 +42,7 @@ public partial class BikeshareProbeSystem
             kind="stationPending";capacity=StationParking(selected).IndoorCapacity;return true;
         }
         if(!TrySelectedDistributionTour(selected,out var tour,out _))return false;
-        kind="vehicle";amount=Cargo(tour).Count;capacity=tour.Capacity>0?tour.Capacity:_distribution.vanCapacity;
+        kind="vehicle";amount=Cargo(tour).Count;capacity=tour.Capacity>0?tour.Capacity:DistributionPolicy.VanCapacity;
         return true;
     }
     private bool TrySelectedDistributionTour(Entity selected,out DistributionTour tour,out DistributionTrip trip)

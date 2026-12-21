@@ -13,6 +13,8 @@ internal static class DistributionSequenceTests
         check(DistributionPolicy.FailureAction(false, 0, false, false) == DistributionFailureAction.RetireEmpty, "Empty failed tour may retire");
         check(DistributionPolicy.EmptyFailureReceiverCooldown(0)==0,"An unreachable collection point must not cool down its empty receiving station");
         check(DistributionPolicy.EmptyFailureReceiverCooldown(1)>0,"A delivery endpoint failure still backs off that receiver");
+        check(DistributionPolicy.EmptyFailureReceiverCooldown(2)==0 && DistributionPolicy.EmptyFailureReceiverCooldown(3)==0,
+            "Empty depot returns and failed recoveries do not put the last receiver on hold");
         check(!DistributionPolicy.CanServeOtherStation(false,true,0,0,18),"Empty depot reserves its vehicles for its own shortage");
         check(DistributionPolicy.CanServeOtherStation(true,true,0,0,18),"Empty depot can collect for itself");
         check(DistributionPolicy.CanServeOtherStation(false,false,20,0,18),"Healthy depot can help another station");

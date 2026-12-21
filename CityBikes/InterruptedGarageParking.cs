@@ -124,7 +124,9 @@ public partial class BikeshareProbeSystem
             RegisterProviderLease(hold);
             ServiceEvent("parking_stock_held", null, hold, "One existing stored credit set aside at its own station.");
         }
-        QueueMissingLedger(station);
+        // Parking holds have no transfer receipt. Record them before a
+        // same-frame rental observation can report the new stock count.
+        WriteProviderLedger(station, _simulation.frameIndex, "provider_ledger_checkpoint");
         return true;
     }
 
@@ -138,7 +140,7 @@ public partial class BikeshareProbeSystem
         if (Live(station.Building) && (!IndoorReturnReady(station) || IndoorReturnSlots(station) <= 0)) return;
         if (!_fleets.Release(station.Fleet, hold.Id)) return;
         RemoveProviderLease(hold);
-        QueueMissingLedger(station);
+        WriteProviderLedger(station, _simulation.frameIndex, "provider_ledger_checkpoint");
         ServiceEvent("parking_stock_released", null, hold, "Set-aside credit released once to its original station.");
     }
 }

@@ -219,7 +219,11 @@ function registerCityBikesPanel(registry, api, {Button, Panel, Tooltip}) {
 
     const stationSummary = fleet && t("ui.emptyCount","{empty} of {total} stations empty",{empty:number(fleet.emptyStations.length),total:number(fleet.stationCount)});
     return createElement("div", {style: card},
-      createElement("div", {style: title}, t("ui.fleet","Fleet status")),
+      createElement("div", {style: {...row, marginBottom: "8rem", flexWrap: "wrap"}},
+        createElement("div", {style: {...title, marginBottom: 0, flexGrow: 1}}, t("ui.fleet","Fleet status")),
+        fleet && (fleet.vanAvailable
+          ? createElement(Button, {variant: "text", onSelect: () => api.trigger(group, "followVan")}, t("ui.followVan","Follow a delivery vehicle"))
+          : createElement("div", {style: subtle}, t("ui.noVans","No active delivery vehicles")))),
       fleet ? createElement("div", null,
         createElement("div", {style: row},
           ...[[t("ui.total","Total vehicles"), fleet.total], [t("ui.rented","Rented"), fleet.rented], [t("ui.available","Available"), fleet.available]].map(([label, value]) =>

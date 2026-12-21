@@ -14,6 +14,47 @@ internal static class DeliveryReceiverPolicyTests
         var pending=new DeliveryReceiverCandidate("empty-station",16,float.NaN,500,0);
         choice=DeliveryReceiverPolicy.Choose(new[]{donor,nearerFull,pending},"empty-station",8,400,2500,1500,true);
         check(choice.Pending&&choice.Receiver==null,"Pending route costs cannot redirect an assigned refill back to a convenient station");
+        var reroute = new DistributionTour { DestinationEpoch=original.Id, LocalRound=true,
+            TripBudget=2500, FallbackDistance=1500, DeliveryPending=true, RetryAt=5000 };
+        check(DeliveryReceiverPolicy.CanUseAssigned(reroute,original,8,400) &&
+            !DeliveryReceiverPolicy.CanUseAssigned(reroute,original,8,1800) &&
+            !DeliveryReceiverPolicy.CanUseAssigned(reroute,nearerFull,8,400) &&
+            !DeliveryReceiverPolicy.CanUseAssigned(reroute,original,17,400) &&
+            !DeliveryReceiverPolicy.CanUseAssigned(reroute,pending,8,400),
+            "Only a verified whole load at the assigned receiver can skip pricing alternatives");
+        reroute.DeliveryReceivers.Batch(() => new[] {original.Id,nearerFull.Id});
+        choice=DeliveryReceiverPolicy.ChoosePage(reroute,new[]{pending,nearerFull},8,400,128,leavingStreet:true);
+        check(choice.Receiver==nearerFull.Id && !choice.Pending,
+            "A collector leaving a street stop can use an already confirmed route when its assigned one is pending");
+        reroute.DeliveryReceivers.Batch(() => new[] {original.Id,nearerFull.Id});
+        choice=DeliveryReceiverPolicy.ChoosePage(reroute,new[]{pending},8,400,192,leavingStreet:true);
+        check(!choice.Pending && choice.Receiver==null && reroute.DeliveryReceivers.Count==0,
+            "Head back to a depot rather than hold a traffic lane to price another page of stops");
+
+        uint failedAt = uint.MaxValue - 101;
+        reroute.DeliveryReceivers.Batch(() => new[] {original.Id,nearerFull.Id});
+        reroute.SearchingWiderDelivery=true;
+        reroute.RejectReceiver(failedAt);
+        check(!reroute.CanTryReceiver(original.Id,4) && reroute.CanTryReceiver(nearerFull.Id,4) &&
+            new DistributionTour().CanTryReceiver(original.Id,4) && !reroute.SearchingWiderDelivery &&
+            reroute.DeliveryReceivers.Count==0, "One obsolete route must not block the hub for unrelated collectors");
+        reroute.DestinationEpoch=nearerFull.Id;
+        reroute.RejectReceiver(6);
+        check(!reroute.CanTryReceiver(original.Id,7) && !reroute.CanTryReceiver(nearerFull.Id,7) &&
+            reroute.CanTryReceiver(original.Id,unchecked(failedAt+CargoDepotPolicy.RouteEstimateLifetime)),
+            "Remember two failed alternatives and allow a new attempt when the estimate expires across frame wrap");
+        reroute.DeliveryRouteStarted(100);
+        check(!reroute.DeliveryPending && !DistributionPolicy.RetryPending(101,reroute.RetryAt),
+            "A live reroute must unload at its next arrival without a recovery delay");
+
+        var lane = new Unity.Entities.Entity { Index=21, Version=2 };
+        var curb = new Unity.Mathematics.float3 { x=10, y=8, z=4 };
+        var anchor = new CollectionAnchor { RoadLane=lane, CurvePosition=.75f, Position=curb };
+        check(anchor.MatchesArea(lane,.75f,curb) && !anchor.MatchesArea(lane,.76f,curb) &&
+            !anchor.MatchesArea(new Unity.Entities.Entity { Index=21, Version=3 },.75f,curb) &&
+            !anchor.MatchesArea(lane,.75f,new Unity.Mathematics.float3 { x=10, y=7, z=4 }),
+            "Reusing a planned rack requires the same live lane, curve point and marker position");
+
         var filling=new DeliveryReceiverCandidate("empty-station",4,600,500,0);
         choice=DeliveryReceiverPolicy.Choose(new[]{donor,filling,nearerFull},"empty-station",8,400,2500,1500,true);
         check(choice.Receiver=="nearby-full","A receiver filling during travel permits another whole-load receiver");

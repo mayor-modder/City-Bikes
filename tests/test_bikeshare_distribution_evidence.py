@@ -409,7 +409,7 @@ class DistributionEvidenceTests(unittest.TestCase):
             (dict(cargoLane="0:0"), False), (dict(cargoAccess="none"), False),
             (dict(cargoOffset=3.1), False), (dict(cargoWalk=33), False),
             (dict(cargoWalk=float("nan")), False), (dict(cargoWalk=0), False),
-            (dict(endpointDistance=3.01), False), (dict(heavy=True), False),
+            (dict(endpointDistance=3.01), False), (dict(heavy=True), True), (dict(heavy=None), False),
             (dict(cargoAccess="direct", cargoWalk=1), False), (dict(cargoOffset=None), False),
         ]:
             with self.subTest(change=change):

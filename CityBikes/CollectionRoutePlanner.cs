@@ -21,7 +21,7 @@ internal sealed class CollectionSeedSearch
 {
     private const int SeedsPerPage = 5;
     private const uint PageWaitFrames = 2048;
-    private const uint DispatchIntervalFrames = 512;
+    internal const uint DispatchIntervalFrames = 512;
     public const int MaxRackGroups = 48;
     public const int MaxGroups = MaxRackGroups + 1; // One optional donor.
 
@@ -74,7 +74,9 @@ internal static class CollectionRoutePlanner
             minimumBatch = Math.Max(minimumBatch, fullLoad);
         }
         if(limit<minimumBatch)return new CollectionPlan();
-        fullLoad = Math.Min(fullLoad, limit);
+        // Prefer an immediately available full refill, without waiting for
+        // additional estimates or making a full load the minimum departure.
+        fullLoad = preferVerifiedPartial ? limit : Math.Min(fullLoad, limit);
         var returnLeg=depot.HasValue?drive(receiver.Id,depot.Value):0;
         if(float.IsNaN(returnLeg))return new CollectionPlan{Pending=true,};
         if(float.IsInfinity(returnLeg)||returnLeg<0)return new CollectionPlan();

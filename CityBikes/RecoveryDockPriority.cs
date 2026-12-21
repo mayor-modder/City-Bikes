@@ -19,7 +19,7 @@ public partial class BikeshareProbeSystem
         }
         if (tour.Heavy && !transport.CanAnchorTruck(origin))
         {
-            tour.Reason = "Cargo requires a truck but its location has no truck bay";
+            tour.Reason = "Cargo requires a truck but its location has no accessible truck stop";
             return false;
         }
         return true;

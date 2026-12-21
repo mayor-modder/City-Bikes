@@ -1,43 +1,30 @@
-# Bikeshare mechanics proof
+# Testing City Bikes in game
 
-The controlled experiment passed in Cities: Skylines II 1.6.2f1 on 20 October 2026. A real passenger left a train, acquired a newly allocated native bicycle at a public parking facility away from home, rode to an operating shop, parked, and retrieved and rode that exact bicycle afterward. This establishes that acquisition away from home and retention through an intermediate stop are feasible using native citizen/bicycle ownership and movement systems.
+[Build the mod](../README.md#build-and-test) and install it with Cities II closed. Enable only one copy of City Bikes. Give the test city a separate save name and load that exact copy. Record the build, game version and simulation interval.
 
-A subsequent [autonomous pickup spike](AUTONOMOUS_PICKUP.md) separately demonstrated pickup on an unchanged homeward trip using a vanilla replan and zero custom path queries.
+## What to check
 
-## Observed case
+Pick the checks that cover your change.
 
-The test ran in the copied test city. The development build used a native ResetTrip event to insert a shop visit into one returning adult passenger's itinerary and queue the original homeward trip afterward. It allocated one bike and submitted controlled bicycle/walking path requests for acquisition and retrieval. Native systems performed the movement, boarding, parking, arrival, and departure. No citizen or bicycle was teleported, and no purchase transaction was requested.
+- **New station.** Place a station and inspect **Vehicles available**. A new station has shared stock even if the outdoor racks are empty. Reload the save and confirm the station keeps its fleet.
+- **Rental.** Watch an actual pickup. Check the rider, fare and vehicle through an intermediate stop. The fare should be charged once. Check that the vehicle becomes available again after the journey ends and it parks.
+- **Delivery.** Use **Fleet status → Follow a delivery vehicle** to cycle through active vans and trucks. Check that a lone truck is selectable. Each selection should start directly overhead, keep the map heading and allow manual rotation and zoom. Check the manifest at pickup and delivery. If space runs out, the remainder stays aboard. Save and reload with cargo and check that the same load survives.
+- **Budget.** Compare a free ride and a paid ride with Unlimited Money off. Check rental income, fleet upkeep and station upkeep against the city budget. Station upkeep should be counted once.
+- **Appearance.** Follow the [branding checks](BRANDING.md#in-game-verification) in motion and while paused.
 
-| Observation | Recorded evidence |
-| --- | --- |
-| Train passenger | Citizen `1:1`, train `2:1`; first observed at frame `41673538` |
-| Exit and allocation | Frame `41674626`; provider `3:1`, home `4:1`, bicycle `5:1` |
-| Actual pickup | Frame `41685922`; citizen was the bike's driver, at its original parking point |
-| First ride | Frame `41687010`; observed movement exceeded 10 m |
-| Shop arrival | Frame `41697842`; citizen inside commercial building `6:1` |
-| Bike retained during stop | Same bike parked 19.29 m from the shop in lane `7:1`; keeper references remained paired on a second observation at frame `41697858` |
-| Retrieval | Frame `41699266`; same citizen drove the same bike at the recorded parking point, using new creature actor `8:1` |
-| Resumed ride | Frame `41699762`; observed another 10.43 m of movement |
+## Verify a delivery from the journal
 
-The shop was 1.358 km in a straight line from the pickup point. This is destination separation, not a measured route length. The temporary creature actor changed after the stop, while citizen and bicycle identities remained the same.
+Enable **Record support diagnostics** before dispatch. Wait for a new tour to finish, then pause. Under the game's user data folder, open `ModsSettings/BikesharePrototype/service-state.json` and copy the current session ID. Recording starts a new session each time you enable it.
 
-The independent checker accepted the controlled-visit case. An earlier interrupted case remained a separate failure in the trace.
+From the repository root in PowerShell, replace the example session ID with yours.
 
-## Findings from unsuccessful attempts
+```powershell
+$data = Join-Path $env:USERPROFILE 'AppData\LocalLow\Colossal Order\Cities Skylines II\ModsSettings\BikesharePrototype'
+py CityBikes/verify_distribution.py "$data\distribution-events.jsonl" --session "<session-id>"
+```
 
-- Cached train passenger actors can lose their Resident component before the entity itself disappears. Component and citizen identity checks are required before reading cached witnesses.
-- Public bicycle garages keep a non-null building access restriction. Public access is expressed through the lane's AllowEnter/AllowExit and Disabled flags. The live city confirmed this arrangement.
-- The natural afternoon train arrivals checked by the diagnostic run offered homeward trips rather than eligible school/shop trips. A controlled itinerary was needed to test the mechanics independently of trip demand.
-- A nearby shop can make walking cheaper than collecting a bike on the opposite side of the station. Increasing the controlled destination separation from 250 m to 750 m produced the successful cycling case.
+The verifier checks transfers already underway when recording started. Only tours that start and finish during the capture count toward its completed delivery target. Check for matching `bike_loaded` and `bike_delivered` events and account for any remaining cargo.
 
-## Work remaining for a playable mod
+Compare simulation frames with successive service snapshots. If the simulation advances but the service stalls, inspect `Logs/CityBikes.log`. Branding and parking systems can keep running independently.
 
-1. **Providers and finite inventory.** Define the provider building or facility option, its inventory target and available bikes, and create a bounded city fleet. Specify whether available bikes occupy physical garage slots or a virtual supply. This probe allocates one bike on demand; it does not implement a fleet or provider UI.
-2. **Autonomous acquisition and routing.** Make a nearby public bike available during native trip planning, including after train arrivals. Evaluate walking to the provider, cycling, and destination parking against other travel choices. The native ownership pair is sufficient for the demonstrated rides, but assignment alone does not make a citizen choose cycling. The subsequent autonomous pickup spike demonstrates one working integration: provisionally assign an available bike and invalidate the previous route once, letting vanilla build the replacement query. Provider selection, fleet reservations, unused-offer release and broader mode-choice validation remain.
-3. **Lease lifetime.** Maintain the native BicycleOwner/PersonalCar keeper relationship for the whole rental, including school/shop stops, while recording the public fleet's permanent ownership separately. Define completion at home, an outside connection, or an explicit one-way return; do not reclaim a bike merely because a journey leg ended. Reconcile native bicycle deletion and home-arrival behavior before recycling fleet bikes.
-4. **Returns and redistribution.** Use native accessible parking with free capacity for physical parking. Keep a stopped bike reserved while its rider is visiting a destination. Reclaim only completed or abandoned leases, then redistribute idle bikes immediately or overnight. Define what happens if the home provider has no free parking and prevent redistribution from taking a bike still reserved for an active rider.
-5. **Persistence and recovery.** Serialize fleet and lease data with versioning and reconcile it with native entities after loading. Handle citizen death/departure, missing bikes, demolished providers, failed paths, cancelled trips, and mod removal. The current diagnostic case deliberately does not survive a city load.
-6. **Economics and controls.** Add fleet targets, maintenance budgets and optional fares, with clear rules for replacements and capacity changes. Shop visitation in this test provides no evidence about rental billing or commercial purchases.
-7. **Performance and compatibility.** Replace synchronous global job completion and repeated scans with bounded queries and provider indexing. Test multiple simultaneous riders, full parking, longer stops, transfers, save/load, and game/mod compatibility. Keep integration changes narrow and validate them against the target game assemblies after updates.
-
-This proof covers an operating shop, not a school visit. It does not establish autonomous trip selection, integrated train/bike mode choice, citywide availability, fees, fleet accounting, redistribution, save compatibility, or release readiness. Keep the development build in disposable test cities until those parts are implemented and validated.
+For missing rentals, enable **Trace missing rentals** alongside support diagnostics only while reproducing the issue. It adds work each tick. Turn recording off afterwards. Keep raw captures private and remove identifying details from any excerpts.

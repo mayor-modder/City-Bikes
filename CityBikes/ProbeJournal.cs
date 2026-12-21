@@ -167,10 +167,26 @@ public sealed class ProbeJournal
 
     public void CompleteCaptureBaseline() => ObservationInterrupted = false;
 
-    private bool AppendObservation(Observation row, bool startOnNewLine) =>
-        BoundedJournal.TryAppend(Path.Combine(DirectoryPath, "observations.jsonl"), JsonUtility.ToJson(row),
+    private bool AppendObservation(Observation row, bool startOnNewLine)
+    {
+        // The game's Unity serializer omits nested lease arrays. Only baseline
+        // and checkpoint records need them for replaying inventory transfers.
+        string line;
+        if (row.leases != null)
+        {
+            try { line = Newtonsoft.Json.JsonConvert.SerializeObject(row, Newtonsoft.Json.Formatting.None); }
+            catch (Newtonsoft.Json.JsonException error)
+            {
+                _observationRetryAt = DateTime.UtcNow.AddMinutes(1);
+                Mod.Log.Warn("City Bikes observations unavailable: " + error.Message);
+                return false;
+            }
+        }
+        else line = JsonUtility.ToJson(row);
+        return BoundedJournal.TryAppend(Path.Combine(DirectoryPath, "observations.jsonl"), line,
             ref _observationRetryAt, reason => Mod.Log.Warn("City Bikes observations unavailable: " + reason),
             startOnNewLine: startOnNewLine);
+    }
 
     private bool SealInterruptedRun()
     {

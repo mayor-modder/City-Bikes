@@ -55,6 +55,16 @@ class StationSignTests(unittest.TestCase):
         self.assertEqual(spec["zh-HANS"]["font"], "SC")
         self.assertEqual(spec["zh-HANT"]["font"], "TC")
 
+    def test_van_type_covers_the_same_locales_as_station_signs(self):
+        self.assertEqual(self.png(ART / "TruckWrap.png"), (2048, 2048, 2))
+        self.assertEqual(self.png(ART / "VanWrap.png"), (2048, 2048, 2))
+        files = {file.stem: file for file in (ART / "VanType").glob("*.png")}
+        self.assertEqual(set(files), LANGUAGES)
+        self.assertEqual(len({f.read_bytes() for f in files.values()}), len(files))
+        for locale, file in files.items():
+            with self.subTest(locale=locale):
+                self.assertEqual(self.png(file), (526, 200, 6))
+
     def test_type_lives_inside_main_assembly(self):
         project = ET.parse(PROJECT / "CityBikes.csproj")
         assets = {entry.get("Include").replace("\\", "/"): entry
@@ -62,3 +72,10 @@ class StationSignTests(unittest.TestCase):
         type_asset = assets["Assets/Branding/Type/*.png"]
         self.assertEqual(type_asset.get("WithCulture"), "false")
         self.assertEqual(type_asset.get("LogicalName"), "Bikeshareprototype.StationText.%(Filename).png")
+        self.assertEqual(assets["Assets/Branding/TruckWrap.png"].get("LogicalName"),
+                         "Bikeshareprototype.TruckWrap.png")
+        van_type = assets["Assets/Branding/VanType/*.png"]
+        self.assertEqual(van_type.get("WithCulture"), "false")
+        self.assertEqual(van_type.get("LogicalName"), "Bikeshareprototype.VanText.%(Filename).png")
+        self.assertEqual(assets["Assets/Branding/VanWrap.png"].get("LogicalName"),
+                         "Bikeshareprototype.VanWrap.png")

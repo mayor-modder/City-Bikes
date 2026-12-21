@@ -17,8 +17,24 @@ Saves with City Bikes stations depend on the mod. Back up your city before placi
   <Thumbnail Value="Properties/Thumbnail.png" />
   <Tag Value="PublicTransport" />
   <Tag Value="UITransportation" />
-  <ModVersion Value="1.0.0" />
+  <ModVersion Value="1.1.0" />
   <GameVersion Value="1.7.0f1" />
-  <ChangeLog>Initial release with six stations, shared bicycles and scooters, fares and budget reporting, physical redistribution and stranded vehicle recovery.</ChangeLog>
+  <ChangeLog>## Fewer empty stations
+
+Stations with bikes and scooters to spare can now send them straight to stations that have run out. Empty stations get first priority, and deliveries can leave without waiting for a full load.
+
+Vans carry 16 bikes or scooters. Stations with more than 16 spaces can send trucks carrying up to 120 in a single trip.
+
+## Follow a delivery
+
+Look for the new blue City Bikes vans and trucks around town. The lettering on both matches your game language.
+
+Open **City Bikes → Fleet status** and select **Follow a delivery vehicle** to watch a delivery from above. Select it again to switch to another van or truck.
+
+## Choosing a station
+
+The build menu now shows how many bikes and scooters each station can hold.
+
+Thanks to **@toverux** on [Crowdin](https://crowdin.com/project/city-bikes) for improving the French translation.</ChangeLog>
   <ExternalLink Type="github" Url="https://github.com/mayor-modder/City-Bikes" />
 </Publish>

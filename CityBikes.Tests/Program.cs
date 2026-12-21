@@ -20,6 +20,7 @@ internal static class Program
         StationSignLanguageTests.Run(Check);
         CollectorPresentationTests.Run(Check);
         PaintBufferTests.Run(Check);
+        VanWrapTests.Run(Check);
         DiagnosticsModeTests.Run(Check);
         StationAvailabilityTests.Run(Check);
         MenuArtworkTests.Run(Check);
@@ -29,6 +30,7 @@ internal static class Program
         CargoRecoveryTests.Run(Check);
         StationCatalogTests.Run(Check);
         BikeshareProbeSystem.TestPickupContinuation(Check);
+        BikeshareProbeSystem.TestParkedPickups(Check);
         LocalCollectionTests.Run(Check);
         BikeshareProbeSystem.TestDistributionSaves(Check);
         ServiceFaultBoundaryTests.Run(Check);
@@ -133,9 +135,18 @@ internal static class Program
         Check(missingBook.Release(missingFleet,missingLoan)&&missingFleet.Inventory.Stored==8, "Confirmed deletion restores exactly one finite source credit");
         Check(!missingBook.Release(missingFleet,missingLoan)&&missingFleet.Inventory.FleetSize==8, "Duplicate missing callback cannot mint credit");
         Check(missingBook.TryReserve(missingFleet,"borrower",out _), "Reconciliation frees original borrower claim");
-        Check(DistributionPolicy.CollectorCapacity(99,true,8)==8,"Small station retains eight-bike van");
-        Check(DistributionPolicy.CollectorCapacity(100,true,8)==120,"100-bike station permits a 120-bike articulated collector");
-        Check(DistributionPolicy.CollectorCapacity(452,false,8)==8,"Missing native truck falls back to actual van capacity");
+        Check(DistributionPolicy.CollectorCapacity(16, true) == 16, "A 16-space station dispatches vans");
+        Check(DistributionPolicy.CollectorCapacity(17, true) == 120, "A station above van size can dispatch a truck");
+        Check(DistributionPolicy.CollectorCapacity(452, false) == 16, "Missing truck or unsuitable access falls back to a van");
+        foreach (var size in new[] { 20, 30, 60, 270, 400 })
+        {
+            var limit = DistributionPolicy.RefillLoadLimit(size == 400, false, DistributionPolicy.CollectorCapacity(size, true), urgent: true);
+            var target = DistributionPolicy.Target(size, false, 60, 80);
+            Check(DistributionPolicy.PickupAllowance(false, true, size, target, limit, urgent: true) == Math.Min(size, 120),
+                "An empty receiver can fill all free docks up to truck capacity");
+            Check(DistributionPolicy.PickupAllowance(false, true, 12, target, limit, urgent: true) == 12,
+                "An urgent refill cannot claim occupied or reserved docks");
+        }
         var overflowBook=new ProviderFleetBook();var origin=overflowBook.Open("origin",1);var other=overflowBook.Open("other",1);
         Check(overflowBook.TryReserve(origin,"overflow-rider",out var lost),"Reserve finite missing-bike overflow fixture");
         Check(origin.Inventory.MarkRented(lost),"Ride overflow fixture");

@@ -37,21 +37,27 @@ public partial class CityBikesPaintSystem : GameSystemBase
         _vans.CompleteDependency();
         using var vans=_vans.ToEntityArray(Allocator.Temp);
         var changed=new List<Entity>();
-        var colors=new ColorSet(new Color(0.018f,0.018f,0.018f,1));
+        var black=new ColorSet(new Color(0.018f,0.018f,0.018f,1));
+        var navy=new ColorSet(new Color(5f/255f,36f/255f,73f/255f,1).linear);
         foreach(var vehicle in vans.Concat(World.GetOrCreateSystemManaged<BikeshareProbeSystem>().SharedBikeEntities))
         {
             if(!EntityManager.Exists(vehicle)||EntityManager.HasComponent<Deleted>(vehicle)||
                 EntityManager.HasComponent<Game.Tools.Temp>(vehicle)||!EntityManager.HasBuffer<MeshColor>(vehicle))continue;
+            var colors=black;
+            if(EntityManager.HasComponent<CityBikesTrailer>(vehicle) ||
+               (EntityManager.HasComponent<CityBikesVan>(vehicle) && EntityManager.HasComponent<PrefabRef>(vehicle) &&
+                EntityManager.HasComponent<CarTractorData>(EntityManager.GetComponentData<PrefabRef>(vehicle).m_Prefab)))
+                colors=navy;
             // Keep the saved custom-paint intent, but repair the per-mesh render layout
             // after every native repaint, including hover, visibility and load updates.
             var custom=EntityManager.HasBuffer<CustomMeshColor>(vehicle)?EntityManager.GetBuffer<CustomMeshColor>(vehicle):EntityManager.AddBuffer<CustomMeshColor>(vehicle);
-            if(custom.Length!=1||!Black(custom[0].m_ColorSet,colors))
+            if(custom.Length!=1||!MatchesPaint(custom[0].m_ColorSet,colors))
             {custom.Clear();custom.Add(new CustomMeshColor{m_ColorSet=colors});}
             EntityManager.SetComponentEnabled<CustomMeshColor>(vehicle,true);
             var mesh=EntityManager.GetBuffer<MeshColor>(vehicle);
             var required=RequiredSlots(vehicle,mesh.Length);
             var repaint=mesh.Length<required;
-            for(var i=0;i<mesh.Length&&!repaint;i++)repaint=!Black(mesh[i].m_ColorSet,colors);
+            for(var i=0;i<mesh.Length&&!repaint;i++)repaint=!MatchesPaint(mesh[i].m_ColorSet,colors);
             if(!repaint)continue;
             mesh.ResizeUninitialized(required);
             for(var i=0;i<mesh.Length;i++)mesh[i]=new MeshColor{m_ColorSet=colors};
@@ -109,7 +115,7 @@ public partial class CityBikesPaintSystem : GameSystemBase
             if(!_statusWarning){_statusWarning=true;Mod.Log.Warn("City Bikes paint diagnostics unavailable: "+error.Message);}
         }
     }
-    private static bool Black(ColorSet actual,ColorSet expected)=>actual.m_Channel0.Equals(expected.m_Channel0)&&
+    private static bool MatchesPaint(ColorSet actual,ColorSet expected)=>actual.m_Channel0.Equals(expected.m_Channel0)&&
         actual.m_Channel1.Equals(expected.m_Channel1)&&actual.m_Channel2.Equals(expected.m_Channel2);
     private int RequiredSlots(Entity vehicle,int current)
     {

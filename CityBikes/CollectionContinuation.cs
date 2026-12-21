@@ -36,7 +36,15 @@ public partial class BikeshareProbeSystem
                 RouteDelivery(t,transport,frame);return;
             }
             t.PickupPlanning=false;
-            if(!transport.Route(t.Id,target))t.RetryAt=frame+512;
+            // Only attempt an extra stop with cargo if its access is still
+            // usable. Losing that stop must not invalidate the current one.
+            bool canDeliver = trip != null && trip.State == 2 && Cargo(t).Count > 0 &&
+                transport.AtRecordedLoadingPoint(trip);
+            if (transport.Route(t.Id, target, optionalPickup: canDeliver)) return;
+            if (!canDeliver) { t.RetryAt = frame + 512; return; }
+            t.PickupFailures++;
+            ServiceEvent("pickup_skipped", t, null, "Next stop unavailable at departure; delivering confirmed cargo");
+            LeaveLoadingStop(t, transport, frame);
         }
         else
         {

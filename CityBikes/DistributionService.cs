@@ -92,8 +92,6 @@ public partial class BikeshareProbeSystem
     private uint _lastDispatch, _lastDistributionStatus;
     private readonly CandidateSweep<string> _dispatchReceivers = new CandidateSweep<string>(
         waitFrames: CollectionSeedSearch.SweepLifetime(CollectionSeedSearch.MaxGroups));
-    private readonly CandidateSweep<string> _emptyDispatchReceivers = new CandidateSweep<string>(
-        waitFrames: CollectionSeedSearch.SweepLifetime(CollectionSeedSearch.MaxGroups));
     private readonly Dictionary<string,uint> _distributionCooldown=new Dictionary<string,uint>();
     private readonly Dictionary<Entity,bool> _dispatchLoadingAccess=new Dictionary<Entity,bool>();
     private readonly Dictionary<string,uint> _pickupCooldown=new Dictionary<string,uint>();
@@ -103,8 +101,8 @@ public partial class BikeshareProbeSystem
     private DateTime _distributionJournalRetryAt;
     private uint? _distributionCaptureRevision;
     private bool _distributionCaptureMarkerPending;
-    internal bool FollowDistributionVan => _distribution.focusVan;
     private bool _distributionRestored;
+    private readonly RefillDispatchHistory _refillHistory = new();
     private readonly CollectionWaitBook _collectionWaits=new CollectionWaitBook();
     private readonly HashSet<string> _reliefStations = new HashSet<string>();
     private string DistributionControl => Path.Combine(_journal.DirectoryPath,"distribution-control.json");
@@ -166,7 +164,7 @@ public partial class BikeshareProbeSystem
         _tours.Clear();_collectionWaits.Reset();_roundDrafts.Clear();_reliefStations.Clear();_distributionCooldown.Clear();_pickupCooldown.Clear();_distributionRestored=false;
         _lastDispatch=_lastDistributionStatus=0;_nextDistributionRead=default;
         _dispatchReceivers.Reset();
-        _emptyDispatchReceivers.Reset();
+        _refillHistory.Clear();
         _depotRouteCooldown.Clear();
         _isolatedStations.Clear();
         _cargoDockPriority.Clear();
@@ -234,13 +232,14 @@ public partial class BikeshareProbeSystem
         TickDistributionFaultProbe(transport);
 #endif
         // Collect completed estimates before any caller spends the next bounded budget.
-        transport.BeginCollectionPlanning(frame/512*512);
+        const uint interval = CollectionSeedSearch.DispatchIntervalFrames;
+        transport.BeginCollectionPlanning(frame / interval * interval);
         // Give vehicles already on the road their route and arrival work.
         foreach (var tour in _tours.Values.OrderBy(t => DistributionPolicy.TourWorkPriority(t.State, Cargo(t).Count > 0)).ToArray())
             RunTourWork(tour, frame, () => TickTour(tour, transport, frame));
         foreach(var active in _tours.Values)
             transport.ShowVehicleName(active.Id);
-        if(frame-_lastDispatch>=512)
+        if (frame - _lastDispatch >= interval)
         {
             _lastDispatch=frame;
             var clock=World.GetOrCreateSystemManaged<TimeSystem>().GetCurrentDateTime();
@@ -256,14 +255,23 @@ public partial class BikeshareProbeSystem
             {
                 _dispatchLoadingAccess.Clear();
                 foreach (var station in _stations.Values)
-                    if (station.Inventory.Stored == 0 && station.Inventory.Inbound == 0 &&
-                        ReceivingSlots(station) > 0 && AvailableAt(station) == 0)
+                {
+                    if (!station.Ready)
+                    {
+                        _refillHistory.Observe(station.Fleet.Epoch, false, frame);
+                        continue;
+                    }
+                    var stored = station.Inventory.Stored;
+                    var available = stored >= DistributionPolicy.VanCapacity / 2 ? stored : AvailableAt(station);
+                    _refillHistory.ObserveStock(station.Fleet.Epoch, available, station.Inventory.Capacity, frame);
+                    if (available == 0 && station.Inventory.Inbound == 0 && ReceivingSlots(station) > 0)
                         emptyReceivers.Add(station.Fleet.Epoch);
+                }
 
                 if (emptyReceivers.Count > 0)
                     urgentDispatchPending = Dispatch(transport, frame, emptyReceivers, urgent: true);
                 else
-                    _emptyDispatchReceivers.Reset();
+                    _refillHistory.Receivers.Reset();
 
                 if (!urgentDispatchPending)
                     Dispatch(transport, frame, emptyReceivers, urgent: false);
@@ -338,7 +346,10 @@ public partial class BikeshareProbeSystem
     private bool Dispatch(DistributionVanSystem transport, uint frame, HashSet<string> emptyReceivers, bool urgent)
     {
         if (ActiveCollectors(transport) >= _distribution.maxVans) return false;
-        var sweep = urgent ? _emptyDispatchReceivers : _dispatchReceivers;
+        var sweep = urgent ? _refillHistory.Receivers : _dispatchReceivers;
+        var allowLongRefill = DistributionPolicy.CanExtendRefill(_distribution.maxVans,
+            _tours.Values.Count(t => t.PlannedDistance > _distribution.tripBudgetMetres &&
+                transport.Get(t.Id) is DistributionTrip trip && DistributionPolicy.UsesCollectorSlot(trip.State, Live(trip.Van))));
         transport.BeginCollectionPlanning(frame);
         var now=World.GetOrCreateSystemManaged<TimeSystem>().GetCurrentDateTime();
         var night=DistributionPolicy.IsNight(now.TimeOfDay.TotalHours,_distribution.nightStart,_distribution.nightEnd);
@@ -356,9 +367,14 @@ public partial class BikeshareProbeSystem
             (double)(station.Inventory.Stored + station.Inventory.Inbound) / station.Inventory.Capacity;
 
         foreach (var epoch in sweep.Batch(() => _stations.Values.Where(Eligible)
-            .OrderBy(Priority).ThenBy(Fill)
+            .OrderByDescending(s => urgent ? _refillHistory.EmptyFor(s.Fleet.Epoch, frame) : 0)
+            .ThenByDescending(s => urgent ? s.Inventory.Capacity : 0)
+            .ThenBy(Priority).ThenBy(Fill)
             .ThenBy(s => s.Fleet.Epoch, StringComparer.Ordinal).Select(s => s.Fleet.Epoch)))
         {
+            // Compare all sources for the oldest serviceable stockout. A cheap
+            // short route elsewhere must not keep displacing an empty hub.
+            if (urgent && best != null) break;
             var destination = Account(epoch);
             if (destination == null || !Eligible(destination)) continue;
             if(_distributionCooldown.TryGetValue(destination.Fleet.Epoch,out var retry)&&frame<retry)continue;
@@ -367,33 +383,54 @@ public partial class BikeshareProbeSystem
             var sources=_stations.Values.Where(s=>Accessible(s)&&transport.CanDispatchFrom(s.Building)&&SourceCollectors(s.Fleet.Epoch,transport)<_distribution.vansPerStation&&
                 DistributionPolicy.CanServeOtherStation(s==destination,_reliefStations.Contains(s.Fleet.Epoch),
                     s.Inventory.Stored,s.Inventory.Inbound,DistributionPolicy.Target(s.Inventory.Capacity,night,_distribution.dayTargetPercent,_distribution.nightTargetPercent)))
-                .OrderBy(s=>math.distancesq(Position(s.Building),Position(destination.Building))).Take(3);
-            foreach(var source in sources)
+                .OrderBy(s=>math.distancesq(Position(s.Building),Position(destination.Building))).ToArray();
+            var room = ReceivingSlots(destination);
+            var waiting = _refillHistory.EmptyFor(epoch, frame);
+            var lowForTruck = DistributionPolicy.LowForTruck(night, destination.Inventory.Inbound,
+                destination.Inventory.Stored, destination.Inventory.Capacity, DayReliefTrigger(destination));
+            int Budget(int directLoad, bool truck) => allowLongRefill
+                ? DistributionPolicy.RefillBudget(_distribution.tripBudgetMetres, directLoad, waiting, truck && lowForTruck)
+                : _distribution.tripBudgetMetres;
+            int Capacity(ProviderStation station) => DistributionPolicy.CollectorCapacity(station.Inventory.Capacity,
+                transport.HeavyReady && transport.StationFitsTruck(station.Building) && transport.StationFitsTruck(destination.Building));
+            int DirectLoad(ProviderStation station)
             {
-                var vehicleCapacity=DistributionPolicy.CollectorCapacity(source.Inventory.Capacity,transport.HeavyReady,_distribution.vanCapacity);
+                var spare = DonorSurplus(station, night, waiting);
+                if (spare <= 0 || station == destination || !PickupReady("station:" + station.Fleet.Epoch, frame) ||
+                    !Accessible(station, "")) return 0;
+                var count = Math.Min(spare, Math.Min(room, Capacity(station)));
+                var maxDistance = Budget(count, DistributionPolicy.UseHeavy(count, DistributionPolicy.VanCapacity));
+                return 2 * math.distance(Position(station.Building), Position(destination.Building)) > maxDistance ? 0 : count;
+            }
+            // Keep each alternative around long enough to price both directions.
+            var attempt = waiting / (4 * CollectionSeedSearch.DispatchIntervalFrames);
+            foreach (var (source, direct) in DistributionPolicy.DispatchSources(sources, urgent ? DirectLoad : null, attempt))
+            {
+                var vehicleCapacity = Capacity(source);
                 var deficit=Math.Max(0,DistributionPolicy.Target(destination.Inventory.Capacity,night,_distribution.dayTargetPercent,_distribution.nightTargetPercent)-destination.Inventory.Stored-destination.Inventory.Inbound);
-                var refillLimit = DistributionPolicy.RefillLoadLimit(IsUndergroundHub(destination), night, vehicleCapacity);
-                var needed=DistributionPolicy.PickupAllowance(night,returnedAvailable,ReceivingSlots(destination),deficit,refillLimit);
+                var refillLimit = DistributionPolicy.RefillLoadLimit(IsUndergroundHub(destination), night, vehicleCapacity, urgent);
+                var needed=direct ? DirectLoad(source) : DistributionPolicy.PickupAllowance(night,returnedAvailable,room,deficit,refillLimit,urgent);
                 if(needed<1)continue;
-                var minimum=DistributionPolicy.MinimumDispatchLoad(_distribution.vanCapacity, urgent);
+                var minimum=DistributionPolicy.MinimumDispatchLoad(DistributionPolicy.VanCapacity, urgent);
                 var key="dispatch:"+source.Fleet.Epoch+":"+destination.Fleet.Epoch+":"+night;
-                // Fill an empty station promptly with a van. Later refills can
-                // plan a larger load after the immediate shortage is covered.
-                var tryTruck = !urgent && needed > _distribution.vanCapacity;
-                var limit = urgent ? Math.Min(needed, _distribution.vanCapacity) : needed;
-                var ready=PlanCollectionRound(key,source.Building,destination,transport,frame,night,limit,
+                // Empty stations can take a verified truckload immediately. Never
+                // wait for truck estimates when a van route is already available.
+                var tryTruck = DistributionPolicy.UseHeavy(needed, DistributionPolicy.VanCapacity);
+                var budget = Budget(direct ? needed : 0, tryTruck);
+                var ready=PlanCollectionRound(key,source.Building,destination,transport,frame,night,needed,
                     tryTruck?Math.Max(32,_distribution.maxStops):_distribution.maxStops,
-                    tryTruck,_distribution.tripBudgetMetres,false,out var draft,out var plan,minimum,urgent:urgent);
+                    tryTruck,budget,false,out var draft,out var plan,minimum,urgent:urgent,directDonor:direct?source:null);
                 // A van-sized manifest must use van route costs and its own stop limit.
-                if(tryTruck&&plan.NeedsVanRoute(_distribution.vanCapacity))
+                if(tryTruck&&plan.NeedsVanRoute(DistributionPolicy.VanCapacity))
                 {
                     pending|=plan.Pending;
-                    ready=PlanCollectionRound(key,source.Building,destination,transport,frame,night,Math.Min(needed,_distribution.vanCapacity),
-                        _distribution.maxStops,false,_distribution.tripBudgetMetres,false,out draft,out plan,minimum);
+                    budget = Budget(direct ? Math.Min(needed, DistributionPolicy.VanCapacity) : 0, false);
+                    ready=PlanCollectionRound(key,source.Building,destination,transport,frame,night,Math.Min(needed,DistributionPolicy.VanCapacity),
+                        _distribution.maxStops,false,budget,false,out draft,out plan,minimum,urgent:urgent,directDonor:direct?source:null);
                 }
                 pending|=plan.Pending;
                 if(!ready||draft==null||draft.Wait==null)continue;
-                if(!DistributionPolicy.CanDispatch(plan.Bikes,_distribution.vanCapacity,draft.Wait.Minutes,_distribution.partialWaitMinutes,urgent))
+                if(!DistributionPolicy.CanDispatch(plan.Bikes,DistributionPolicy.VanCapacity,draft.Wait.Minutes,_distribution.partialWaitMinutes,urgent))
                 {
                     if(!draft.Wait.Announced)
                     {draft.Wait.Announced=true;ServiceEvent("collection_waiting",null,null,$"Local group has {plan.Bikes} bikes; waiting up to {_distribution.partialWaitMinutes} eligible game minutes for a fuller van; bikes remain available to renters");}
@@ -402,12 +439,14 @@ public partial class BikeshareProbeSystem
                 if (best == null || priority < best.Priority ||
                     priority == best.Priority && (priority != DistributionPolicy.OrdinaryRefillPriority && fill < best.Fill ||
                         (fill == best.Fill || priority == DistributionPolicy.OrdinaryRefillPriority) &&
-                        CollectionRoutePlanner.Better(plan, best.Plan, _distribution.vanCapacity)))
+                        CollectionRoutePlanner.Better(plan, best.Plan, urgent
+                            ? Math.Min(ReceivingSlots(destination), DistributionPolicy.TruckCapacity) : DistributionPolicy.VanCapacity)))
                 {
                     best = new DispatchCandidate
                     {
                         Source = source, Destination = destination, Draft = draft, Plan = plan, Key = key,
-                        Priority = priority, Fill = fill
+                        Priority = priority, Fill = fill,
+                        Budget = plan.Distance > _distribution.tripBudgetMetres ? budget : _distribution.tripBudgetMetres
                     };
                 }
             }
@@ -417,16 +456,18 @@ public partial class BikeshareProbeSystem
         var wait=best.Draft.Wait!;
         var tour=new DistributionTour {Id=Guid.NewGuid().ToString("N"),SourceEpoch=best.Source.Fleet.Epoch,DestinationEpoch=best.Destination.Fleet.Epoch,
             Night=night,PlannedStops=best.Plan.Stops.Count,PlannedDistance=best.Plan.Distance,LocalRound=true,
-            Locality=_distribution.localityMetres,TripBudget=_distribution.tripBudgetMetres,FallbackDistance=_distribution.fallbackMetres,WaitMinutes=wait.Minutes,BatchTarget=urgent?1:DistributionPolicy.VanDispatchTarget(_distribution.vanCapacity),WaitThreshold=urgent?0:_distribution.partialWaitMinutes};
+            Locality=_distribution.localityMetres,TripBudget=best.Budget,FallbackDistance=_distribution.fallbackMetres,WaitMinutes=wait.Minutes,BatchTarget=urgent?1:DistributionPolicy.VanDispatchTarget(DistributionPolicy.VanCapacity),WaitThreshold=urgent?0:_distribution.partialWaitMinutes};
         if(!best.Destination.Inventory.TryReserveInbound(tour.Id,best.Plan.Bikes))return urgent;
         ReserveRound(tour,best.Draft,best.Plan,transport,frame);_roundDrafts.Remove(best.Key);
-        if(!DistributionPolicy.CanDispatch(tour.Assets.Count,_distribution.vanCapacity,wait.Minutes,_distribution.partialWaitMinutes,urgent))
+        if (!DistributionPolicy.EnoughForDistance(best.Plan.Distance, _distribution.tripBudgetMetres, best.Plan.Bikes, tour.Assets.Count) ||
+            !DistributionPolicy.CanDispatch(tour.Assets.Count,DistributionPolicy.VanCapacity,wait.Minutes,_distribution.partialWaitMinutes,urgent))
         {CancelUnloaded(tour);return urgent;}
         best.Destination.Inventory.ResizeInbound(tour.Id,tour.Assets.Count);
-        tour.Heavy=DistributionPolicy.UseHeavy(tour.Assets.Count,_distribution.vanCapacity);
-        tour.Capacity=tour.Heavy?DistributionPolicy.TruckCapacity:_distribution.vanCapacity;
+        tour.Heavy=DistributionPolicy.UseHeavy(tour.Assets.Count,DistributionPolicy.VanCapacity);
+        tour.Capacity=tour.Heavy?DistributionPolicy.TruckCapacity:DistributionPolicy.VanCapacity;
         var anchor=best.Draft.Groups[best.Plan.Anchor].Anchor;
         tour.CollectionArea=transport.RetainCollectionArea(anchor);tour.AreaPosition=anchor.Position;
+        tour.PlannedArea=anchor;
         if(tour.CollectionArea==Entity.Null){CancelUnloaded(tour);return urgent;}
         _tours.Add(tour.Id,tour);
         if(!transport.Begin(tour.Id,best.Source.Building,PickupTarget(_providerLeases[tour.Assets[0]]),tour.Heavy))
@@ -445,7 +486,7 @@ public partial class BikeshareProbeSystem
         public RoundDraft Draft=null!;
         public CollectionPlan Plan=null!;
         public string Key="";
-        public int Priority;
+        public int Priority, Budget;
         public double Fill;
     }
     private bool CollectiblePickup(ProviderLease lease,DistributionVanSystem transport,uint frame)
@@ -538,86 +579,78 @@ public partial class BikeshareProbeSystem
             {
                 if (lease.Operation != tour.Id || !Accessible(lease.Station) || !transport.AtPickup(trip, lease.Provider))
                 { SkipCollectionPickup(tour,lease,"Donor pickup changed or could not be reached"); tour.Index++; NextPickup(tour,transport,frame); return; }
-                if (!_fleets.MarkCargo(lease.Station.Fleet, lease.Id)) throw new InvalidOperationException("Donor loading refused");
-                lease.ServiceState=4; ServiceEvent("bike_loaded",tour,lease,"Physical donor-station arrival; reserved stored asset became cargo");
-                tour.Index++; NextPickup(tour,transport,frame); return;
+                // One verified arrival covers the contiguous reservations at this
+                // donor. Stored vehicles have no parked entity to wait on.
+                var item = lease;
+                do
+                {
+                    if (!_fleets.MarkCargo(item.Station.Fleet, item.Id)) throw new InvalidOperationException("Donor loading refused");
+                    item.ServiceState = 4;
+                    ServiceEvent("bike_loaded", tour, item, "Physical donor-station arrival; reserved stored asset became cargo");
+                    tour.Index++;
+                }
+                while (tour.Index < tour.Assets.Count &&
+                    _providerLeases.TryGetValue(tour.Assets[tour.Index], out item) &&
+                    item.StationStock && item.ServiceState == 2 && item.Operation == tour.Id &&
+                    item.Provider == lease.Provider && item.Station == lease.Station);
+                NextPickup(tour, transport, frame);
+                return;
             }
-            if(lease.Operation!=tour.Id||!IntactReturned(lease)||!transport.AtPickup(trip,lease.Bike))
+            if (!BeginParkedPickups(tour, trip, transport, frame))
             {
-                SkipCollectionPickup(tour,lease,"Custody or location changed");tour.Index++;NextPickup(tour,transport,frame);return;
+                SkipCollectionPickup(tour,lease,"Custody, capacity or location changed");
+                tour.Index++;
+                NextPickup(tour,transport,frame);
+                return;
             }
-            // Intent is durable in the save before native removal is observed.
-            lease.ServiceState=3;
-            trip.PickupStarted = frame;
-            var lane=EntityManager.GetComponentData<ParkedCar>(lease.Bike).m_Lane;
-            if(Live(lane)&&!EntityManager.HasComponent<PathfindUpdated>(lane))EntityManager.AddComponent<PathfindUpdated>(lane);
-            // Record proof while the parked bike is still live, before native deletion is requested.
-            ServiceEvent("loading_started",tour,lease,"Native endpoint and empty custody verified; awaiting entity deletion");
-            EntityManager.AddComponent<Deleted>(lease.Bike);
 #if CITYBIKES_DEVELOPMENT
             PauseLoadingForTest(tour);
 #endif
-            return;
         }
     }
 
-    private bool FinishPendingPickup(DistributionTour tour, DistributionVanSystem transport, uint frame)
+    private bool CanRemoveParkedBike(ProviderLease lease) =>
+        lease.Station.Inventory.State(lease.Id) == 4 && IntactReturned(lease);
+
+    private void RequestParkedRemoval(DistributionTour tour, ProviderLease lease)
     {
-        var trip = transport.Get(tour.Id);
-        for (int index = tour.Index; index < tour.Assets.Count; index++)
+        var lane = EntityManager.GetComponentData<ParkedCar>(lease.Bike).m_Lane;
+        if (Live(lane) && !EntityManager.HasComponent<PathfindUpdated>(lane))
+            EntityManager.AddComponent<PathfindUpdated>(lane);
+        // Record proof while the parked bike is still live, before requesting deletion.
+        ServiceEvent("loading_started", tour, lease, "Native endpoint and empty custody verified; awaiting entity deletion");
+        EntityManager.AddComponent<Deleted>(lease.Bike);
+    }
+
+    private bool RemovalConfirmed(ProviderLease lease) => !EntityManager.Exists(lease.Bike);
+
+    private void LoadParkedBike(DistributionTour tour, ProviderLease lease)
+    {
+        if (!_fleets.MarkCargo(lease.Station.Fleet, lease.Id))
+            throw new InvalidOperationException("Loading transition refused");
+        lease.ServiceState = 4;
+        RemoveCustodian(lease);
+        ServiceEvent("bike_loaded", tour, lease, "Native removal confirmed while the van was still at the loading stop");
+    }
+
+    private void HoldUnconfirmedBike(DistributionTour tour, ProviderLease lease, bool expired)
+    {
+        // A late deletion, including one across a reload, must never create cargo
+        // on a vehicle that has already left or restore unverified dock stock.
+        lease.ServiceState = 6;
+        lease.NativeRecoveryPickup = true;
+        lease.Operation = "";
+        lease.RecoveryKind = "unfinishedLoading";
+        if (IntactReturned(lease) && _fleets.MarkIdle(lease.Station.Fleet, lease.Id))
         {
-            if (!_providerLeases.TryGetValue(tour.Assets[index], out var lease) || lease.ServiceState != 3 ||
-                !DistributionPolicy.OwnsClaim(lease.Operation, tour.Id)) continue;
-            var onSite = trip != null && trip.PickupStarted.HasValue && transport.AtRecordedLoadingPoint(trip);
-            var expired = trip?.PickupStarted is uint started &&
-                unchecked(frame - started) >= DistributionVanSystem.PickupWaitLimit;
-            var result = DistributionPolicy.FinishPickup(!EntityManager.Exists(lease.Bike), onSite, expired);
-            if (result == PickupCompletion.Wait) return true;
-            if (trip != null) trip.PickupStarted = null;
-            tour.Index = index + 1;
-            if (result == PickupCompletion.Load)
-            {
-                if (!_fleets.MarkCargo(lease.Station.Fleet, lease.Id))
-                    throw new InvalidOperationException("Loading transition refused");
-                RemoveCustodian(lease);
-                lease.ServiceState = 4;
-                ServiceEvent("bike_loaded", tour, lease, "Native removal confirmed while the van was still at the loading stop");
-                NextPickup(tour, transport, frame);
-                return true;
-            }
-
-            // A pending native removal can complete after departure or after a
-            // reload. It stays a held credit until that removal is confirmed.
-            lease.ServiceState = 6;
-            lease.NativeRecoveryPickup = true;
-            lease.Operation = "";
-            lease.RecoveryKind = "unfinishedLoading";
-            if (IntactReturned(lease) && _fleets.MarkIdle(lease.Station.Fleet, lease.Id))
-            {
-                lease.ServiceState = 1;
-                lease.NativeRecoveryPickup = false;
-                lease.RecoveryKind = "";
-            }
-            tour.PickupFailures++;
-            ServiceEvent("pickup_loading_abandoned", tour, lease, expired
-                ? "Loading time elapsed; van released and unconfirmed bike never counted as cargo"
-                : "Van no longer verified at the loading stop; unconfirmed bike never counted as cargo");
-            if (trip == null || !transport.OwnsVehicle(trip)) continue;
-
-            // Clear the stop before planning more collections. Any proven load
-            // now heads to a receiver. An empty van heads back to its depot.
-            LeaveLoadingStop(tour, transport, frame);
-            return true;
+            lease.ServiceState = 1;
+            lease.NativeRecoveryPickup = false;
+            lease.RecoveryKind = "";
         }
-        return false;
-    }
-
-    private void LeaveLoadingStop(DistributionTour tour, DistributionVanSystem transport, uint frame)
-    {
-        CancelUnloaded(tour);
-        tour.State = 1;
-        tour.PickupPlanning = false;
-        RouteDelivery(tour, transport, frame);
+        tour.PickupFailures++;
+        ServiceEvent("pickup_loading_abandoned", tour, lease, expired
+            ? "Loading time elapsed; van released and unconfirmed bike never counted as cargo"
+            : "Van no longer verified at the loading stop; unconfirmed bike never counted as cargo");
     }
 
     private void SkipCollectionPickup(DistributionTour tour,ProviderLease lease,string reason)
@@ -679,9 +712,14 @@ public partial class BikeshareProbeSystem
         tour.Reason=trip.Error;
         if(tour.State==0 && tour.Index<tour.Assets.Count && _providerLeases.TryGetValue(tour.Assets[tour.Index],out var pickup) && pickup.ServiceState==2 && DistributionPolicy.OwnsClaim(pickup.Operation,tour.Id))
         {
-            _pickupCooldown[pickup.StationStock?"station:"+pickup.Station.Fleet.Epoch:"asset:"+pickup.AssetId]=frame+32768;
-            if(!pickup.StationStock&&Live(pickup.Bike)&&EntityManager.HasComponent<ParkedCar>(pickup.Bike))
-                _pickupCooldown["parking:"+ProbeJournal.Key(EntityManager.GetComponentData<ParkedCar>(pickup.Bike).m_Lane)]=frame+4096;
+            if (trip.Heavy && trip.LoadingAnchor != null && trip.Target == PickupTarget(pickup))
+                _refillHistory.TruckFailed(trip.LoadingAnchor.Key, frame);
+            else
+            {
+                _pickupCooldown[pickup.StationStock?"station:"+pickup.Station.Fleet.Epoch:"asset:"+pickup.AssetId]=frame+32768;
+                if(!pickup.StationStock&&Live(pickup.Bike)&&EntityManager.HasComponent<ParkedCar>(pickup.Bike))
+                    _pickupCooldown["parking:"+ProbeJournal.Key(EntityManager.GetComponentData<ParkedCar>(pickup.Bike).m_Lane)]=frame+4096;
+            }
         }
         var failureDetails=trip.Error;
         try{if(CityBikesDiagnostics.Enabled)failureDetails=transport.DescribeRouteFailure(trip);}
@@ -737,7 +775,7 @@ public partial class BikeshareProbeSystem
             transport.Remove(tour.Id);return;
         }
         var failedDelivery=DistributionPolicy.FailureInvalidatesReceiver(tour.State);
-        if(failedDelivery&&!string.IsNullOrEmpty(tour.DestinationEpoch))_distributionCooldown[tour.DestinationEpoch]=frame+16384;
+        if(failedDelivery)tour.RejectReceiver(frame);
         var receiver=Account(tour.DestinationEpoch);tour.State=1;
         // A failed collection stop says nothing about access to the receiver.
         // Reclaim its receiving slots and deliver useful cargo before trying elsewhere.
@@ -757,11 +795,12 @@ public partial class BikeshareProbeSystem
         {tour.Reason="Waiting for a recovery vehicle slot; cargo retained";tour.RetryAt=frame+512;return;}
         // A saved truck may have only one bike left. Size the replacement by
         // the remaining manifest. Never change a live vehicle.
-        CargoDepotPolicy.TryUseVan(tour, Cargo(tour).Count, _distribution.vanCapacity);
+        CargoDepotPolicy.TryUseVan(tour, Cargo(tour).Count, DistributionPolicy.VanCapacity);
         if (tour.Progress.Suspended || !HasCargoStop(tour, transport)) { tour.RetryAt = frame + 512; return; }
         tour.Reason="Waiting for an available driving depot; cargo retained";
         var depots=_stations.Values.Where(s=>CargoDepotPolicy.CanTryDepot(tour,s.Fleet.Epoch,frame)&&
-                Accessible(s)&&transport.CanDispatchFrom(s.Building)&&(!tour.Heavy || transport.StationFitsTruck(s.Building))&&
+                Accessible(s)&&transport.CanDispatchFrom(s.Building)&&
+                (!tour.Heavy || s.Inventory.Capacity > DistributionPolicy.VanCapacity && transport.StationFitsTruck(s.Building))&&
                 SourceCollectors(s.Fleet.Epoch,transport)<_distribution.vansPerStation)
             .OrderBy(s=>s.Fleet.Epoch==tour.SourceEpoch?0:1)
             .ThenBy(s=>math.distancesq(Position(s.Building),tour.RecoveryPosition))

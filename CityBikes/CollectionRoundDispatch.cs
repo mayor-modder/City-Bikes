@@ -12,7 +12,12 @@ public partial class BikeshareProbeSystem
         public CollectionAnchor Anchor=null!;
         public readonly List<string> LoanIds = new List<string>();
         public ProviderStation? Donor;
+        public uint DirectRefillWait;
     }
+    private int DonorSurplus(ProviderStation station, bool night, uint waitingFrames) =>
+        Math.Max(0, station.Inventory.Stored - DistributionPolicy.DonorReserve(station.Inventory.Capacity, night,
+            DayReliefTrigger(station), _distribution.dayTargetPercent, _distribution.nightTargetPercent, waitingFrames));
+
     private sealed class RoundDraft
     {
         public uint Frame;
@@ -22,19 +27,30 @@ public partial class BikeshareProbeSystem
     }
     private readonly Dictionary<string,RoundDraft> _roundDrafts=new Dictionary<string,RoundDraft>();
     private bool PlanCollectionRound(string key,Entity start,ProviderStation destination,DistributionVanSystem transport,
-        uint frame,bool night,int limit,int maxStops,bool heavy,float budget,bool loaded,out RoundDraft draft,out CollectionPlan plan,int minimumBatch=1,DistributionTour? tour=null,bool urgent=false)
+        uint frame,bool night,int limit,int maxStops,bool heavy,float budget,bool loaded,out RoundDraft draft,out CollectionPlan plan,int minimumBatch=1,DistributionTour? tour=null,bool urgent=false,ProviderStation? directDonor=null)
     {
         plan=new CollectionPlan();draft=null!;
         if(!transport.TryCollectionAnchor(start,out var origin)||!transport.TryCollectionAnchor(destination.Building,out var receiver))return false;
         CollectionAnchor? area=null;
-        if(tour!=null&&(!tour.LocalRound||!transport.TryCollectionArea(tour.CollectionArea,tour.AreaPosition,out area)))return false;
+        if(tour!=null&&(!tour.LocalRound||!transport.TryCollectionArea(tour,out area)))return false;
         var depot=origin;
         if(tour!=null)
         {
             var source=Account(tour.SourceEpoch);
             if(!Accessible(source)||!transport.TryCollectionAnchor(source!.Building,out depot))return false;
         }
-        if(!_roundDrafts.TryGetValue(key,out draft!)||
+        // Direct refills load at their own depot. Use the same road, lane,
+        // reservation and arrival checks without building a second rack search.
+        if (directDonor != null)
+        {
+            draft = new RoundDraft { Frame = frame };
+            draft.Groups.Add(new RoundGroup
+            {
+                Anchor = origin, Donor = directDonor,
+                DirectRefillWait = _refillHistory.EmptyFor(destination.Fleet.Epoch, frame)
+            });
+        }
+        else if(!_roundDrafts.TryGetValue(key,out draft!)||
             frame-draft.Frame>CollectionSeedSearch.SweepLifetime(draft.Groups.Count))
         {
             draft=new RoundDraft{Frame=frame};
@@ -74,10 +90,9 @@ public partial class BikeshareProbeSystem
             rackAnchorChanged |= !ReferenceEquals(anchor, group.Anchor);
             var count = donor == null ? members.Length
                 : RoundDonorMatches(group, donor, transport, frame)
-                    ? Math.Max(0, donor.Inventory.Stored - DistributionPolicy.Target(donor.Inventory.Capacity, night,
-                        _distribution.dayTargetPercent, _distribution.nightTargetPercent)) : 0;
-            // Donor transfers only satisfy actual target deficit, never inflate night collection.
-            if(group.Donor!=null)count=Math.Min(count,Math.Max(0,DistributionPolicy.Target(destination.Inventory.Capacity,night,_distribution.dayTargetPercent,_distribution.nightTargetPercent)-destination.Inventory.Stored-destination.Inventory.Inbound));
+                    ? DonorSurplus(donor, night, group.DirectRefillWait) : 0;
+            // Ordinary deliveries stop at the receiver's target.
+            if(group.Donor!=null && !urgent)count=Math.Min(count,Math.Max(0,DistributionPolicy.Target(destination.Inventory.Capacity,night,_distribution.dayTargetPercent,_distribution.nightTargetPercent)-destination.Inventory.Stored-destination.Inventory.Inbound));
             if(count>0)
             {
                 stops.Add(new CollectionStop(n,group.Anchor.Position.x,group.Anchor.Position.z,count));
@@ -94,14 +109,15 @@ public partial class BikeshareProbeSystem
             draft.TruckSeeds.Reset();
         }
         var anchors=draft.Groups.Select(g=>g.Anchor).ToArray();
-        int dispatchTarget = tour == null && !heavy ? DistributionPolicy.VanDispatchTarget(_distribution.vanCapacity) : _distribution.vanCapacity;
+        int dispatchTarget = tour == null && !heavy ? DistributionPolicy.VanDispatchTarget(DistributionPolicy.VanCapacity) : DistributionPolicy.VanCapacity;
         plan=CollectionRoutePlanner.Plan(stops,new CollectionStop(-1,origin.Position.x,origin.Position.z,0),
             new CollectionStop(-2,receiver.Position.x,receiver.Position.z,0),limit,maxStops,night,
             (a,b)=>transport.CollectionRoadDistance(a==-1?origin:a==-2?receiver:a==-3?area!:a==-4?depot:anchors[a],
                 b==-1?origin:b==-2?receiver:b==-3?area!:b==-4?depot:anchors[b],heavy),budget,loaded,minimumBatch,
                 dispatchTarget,tour?.Locality??_distribution.localityMetres,area==null?(int?)null:-3,-4,
                 heavy?draft.TruckSeeds:draft.VanSeeds,frame,dispatchTruck:heavy&&tour==null,preferVerifiedPartial:urgent,
-            pickupAvailable:index=>transport.PickupLaneAvailable(anchors[index],tour?.Id));
+            pickupAvailable:index=>_refillHistory.CanCollect(anchors[index].Key, heavy, frame) &&
+                transport.PickupLaneAvailable(anchors[index],tour?.Id));
         if (waitMembers != null && !plan.Pending && plan.Bikes > 0)
             draft.Wait = _collectionWaits.Observe(plan.Stops.SelectMany(index => waitMembers[index]));
         return !plan.Pending&&plan.Bikes>0;
@@ -133,7 +149,7 @@ public partial class BikeshareProbeSystem
             if(group.Donor!=null)
             {
                 if (!RoundDonorMatches(group, group.Donor, transport, frame)) continue;
-                var wanted=Math.Min(quota,Math.Max(0,group.Donor.Inventory.Stored-DistributionPolicy.Target(group.Donor.Inventory.Capacity,tour.Night,_distribution.dayTargetPercent,_distribution.nightTargetPercent)));
+                var wanted = Math.Min(quota, DonorSurplus(group.Donor, tour.Night, group.DirectRefillWait));
                 for(var n=0;n<wanted;n++)
                 {
                     if(!_fleets.TryReserveStoredForCollection(group.Donor.Fleet,Guid.NewGuid().ToString("N"),out var id))break;
@@ -155,7 +171,7 @@ public partial class BikeshareProbeSystem
     {
         pending=false;var trip=transport.Get(tour.Id);var destination=Account(tour.DestinationEpoch);var source=Account(tour.SourceEpoch);
         if(trip==null||!Accessible(destination)||!Accessible(source)||
-            !transport.TryCollectionArea(tour.CollectionArea,tour.AreaPosition,out var area)||
+            !transport.TryCollectionArea(tour,out var area)||
             !transport.TryCollectionOrigin(trip,out var current)||!transport.TryCollectionAnchor(destination!.Building,out var receiver)||
             !transport.TryCollectionAnchor(source!.Building,out var depot))return false;
         transport.BeginCollectionPlanning(frame/512*512);
@@ -182,7 +198,7 @@ public partial class BikeshareProbeSystem
         if(!tour.LocalRound||!_distribution.enabled||tour.ExtraBatches>=2||tour.Capacity>DistributionPolicy.TruckCapacity||cargo>=tour.Capacity||!Accessible(destination)||trip==null||!Live(trip.Van))return false;
         var stopsLeft=(tour.Heavy?Math.Max(32,_distribution.maxStops):_distribution.maxStops)-tour.PlannedStops;
         if(stopsLeft<=0)return false;
-        var refillLimit = DistributionPolicy.RefillLoadLimit(IsUndergroundHub(destination!), tour.Night, tour.Capacity);
+        var refillLimit = DistributionPolicy.RefillLoadLimit(IsUndergroundHub(destination!), tour.Night, tour.Capacity, tour.BatchTarget == 1);
         var remaining=Math.Min(refillLimit-cargo,ReceivingSlots(destination,tour.Id)-cargo);
         if(remaining<=0)return false;
         if(tour.PlanningStarted==0)tour.PlanningStarted=frame;

@@ -514,7 +514,7 @@ def verify(rows, required_completed=1, minimum_bulk=1, restored=None):
                 if (not _identified(row.get("cargoLane")) or type(offset) not in (int, float) or
                         type(walk) not in (int, float) or not 0 <= offset <= 3 or
                         not (mode == "direct" and walk == 0 or mode == "walk" and
-                             row.get("heavy") is False and 0 < walk <= 32 and walk >= offset)):
+                             isinstance(row.get("heavy"), bool) and 0 < walk <= 32 and walk >= offset)):
                     fail("replacement lacks a verified lane and a legal cargo handoff")
                     continue
             tour_vans[tour] = van

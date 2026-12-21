@@ -22,7 +22,7 @@ namespace Bikeshareprototype
             for(var schema=1;schema<=6;schema++)
             {
                 var wire=new SaveWire();
-                wire.Write("{\"vanCapacity\":9,\"nightStart\":2,\"nightEnd\":6}");
+                wire.Write("{\"vanCapacity\":8,\"nightStart\":2,\"nightEnd\":6}");
                 if(schema>=2){wire.Write(1);wire.Write("receiver");}
                 wire.Write(1);
                 wire.Write("old-tour");wire.Write("source");wire.Write("receiver");wire.Write("carrying bikes");
@@ -35,8 +35,27 @@ namespace Bikeshareprototype
                 check(wire.AtEnd&&loaded._distributionRestored,$"Schema {schema} consumes exactly its existing record layout");
                 check(!tour.LocalRound&&tour.ExtraBatches==2&&tour.Assets.SequenceEqual(new[]{"loaded-a","loaded-b"}),$"Schema {schema} preserves legacy manifests without inventing a collection area");
                 check(tour.Recovery.Index==1010&&tour.Recovery.Version==2,$"Schema {schema} recovery entities use serializer remapping");
-                check(tour.Capacity==(schema>=6?200:9)&&loaded._distribution.vanCapacity==9,$"Schema {schema} preserves old capacities and user settings");
+                check(tour.Capacity==(schema>=6?200:16) && loaded._distribution.nightStart==2 && loaded._distribution.nightEnd==6,
+                    $"Schema {schema} uses current vans without changing trucks or collection hours");
                 check(loaded._distribution.partialWaitMinutes==5&&loaded._distribution.localityMetres==750&&loaded._distribution.tripBudgetMetres==2500,$"Schema {schema} migrates only new local settings");
+            }
+            foreach (int capacity in new[] { 8, 16, 25 })
+            {
+                var previous = new BikeshareProbeSystem();
+                var cargo = Enumerable.Range(0, capacity).Select(i => $"loaded-{i}").ToList();
+                previous._tours.Add("van", new DistributionTour
+                {
+                    Id = "van", SourceEpoch = "source", DestinationEpoch = "receiver",
+                    Capacity = capacity, State = 1, Index = capacity, Assets = cargo
+                });
+                var wire = new SaveWire();
+                previous.SerializeDistribution(wire);
+                var vanWorld = new BikeshareProbeSystem();
+                vanWorld.DeserializeDistribution(wire, 7);
+                var van = vanWorld._tours["van"];
+                check(wire.AtEnd && !van.Heavy && van.Capacity == Math.Max(16, capacity) &&
+                    van.Index == capacity && van.Assets.SequenceEqual(cargo),
+                    $"A {capacity}-space van restores the same cargo and can finish its trip");
             }
             foreach (int capacity in new[] { 90, 120, 200 })
             {
@@ -108,7 +127,7 @@ namespace Bikeshareprototype
                 check(rows.GetArrayLength()==1 && item.GetProperty("id").GetString()=="lost" &&
                     state.GetProperty("blocked").GetBoolean() && state.GetProperty("since").GetUInt32()==113 &&
                     state.GetProperty("failures").GetInt32()==6 &&
-                    record.RootElement.GetProperty("vanCapacity").GetInt32()==blocked._distribution.vanCapacity,
+                    !record.RootElement.TryGetProperty("vanCapacity", out _),
                     "Persist the actual clock and settings together, independently of the production reader");
             }
             foreach (string bad in new[] {
