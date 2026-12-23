@@ -160,6 +160,8 @@ function registerCityBikesPanel(registry, api, {Button, Panel, Tooltip}) {
   const visible = api.bindValue(group, "panelVisible", false);
   const dashboard = api.bindValue(group, "dashboard", null);
   const fleetStatus = api.bindValue(group, "fleetStatus", null);
+  const removal = api.bindValue(group, "removal", "Idle");
+  const remaining = api.bindValue(group, "remaining", 0);
   const moneyPath = "game-ui/game/components/economy-panel/components/money-field/money-field.tsx";
   const inputPath = "game-ui/common/input/text/text-input.tsx";
   const NumberField = registry.get(moneyPath, "NumberField");
@@ -338,10 +340,26 @@ function registerCityBikesPanel(registry, api, {Button, Panel, Tooltip}) {
         : createElement("div", {style: subtle}, t("ui.loadingBudget","Waiting for operating data")));
   }
 
+  function RemovalProgress() {
+    const t = useText();
+    const phase = api.useValue(removal);
+    const count = api.useValue(remaining);
+    if (phase === "Ready")
+      return createElement("div", {style: card}, t("ui.cleaned","Cleanup complete. Save under a new name, exit the game, then disable City Bikes before loading the new save."));
+    if (phase === "Blocked")
+      return createElement("div", {style: card}, t("ui.blocked","Could not verify cleanup. Keep City Bikes enabled and reload your backup."));
+    return createElement("div", {style: card},
+      createElement("div", {style: title}, t("ui.removing","Keep the simulation running until cleanup finishes.")),
+      phase === "Draining" && count > 0
+        ? t("ui.waitRiders","Rentals and reservations remaining") + " " + count
+        : t("ui.waitCleanup","Clearing vehicles and stations") + (count ? " (" + count + ")" : ""));
+  }
+
   function CityBikesPanel() {
     const t = useText();
     const data = api.useValue(dashboard);
     const fleet = api.useValue(fleetStatus);
+    const phase = api.useValue(removal);
     const [draftFare, setDraftFare] = useState(null);
     const close = () => setOpen(false);
     function applyFare(fare) {
@@ -355,7 +373,7 @@ function registerCityBikesPanel(registry, api, {Button, Panel, Tooltip}) {
     },
     createElement(Scrollable, {style: {maxHeight: "calc(100vh - 160rem)"}},
       createElement("div", {style: {padding: "8rem"}},
-        data
+        phase !== "Idle" ? createElement(RemovalProgress) : data
           ? createElement("div", null,
               createElement(FareControl, {fare: data.fare, maxFare: data.maxFare, unlimitedMoney: data.unlimitedMoney,
                 draftFare, onEdit: setDraftFare, onApply: applyFare}),

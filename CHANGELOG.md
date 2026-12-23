@@ -1,5 +1,19 @@
 # City Bikes changelog
 
+## 1.2.0
+
+### Removing City Bikes from a save
+
+You can now remove City Bikes from a city you want to keep playing. Make a backup, then choose **Options → City Bikes → Prepare for uninstall**. Keep the simulation running. When the City Bikes panel says cleanup is complete, save under a new name, exit the game and disable the mod.
+
+### Simpler settings
+
+Open **Advanced settings** to adjust lending and deliveries. **Reset to defaults** restores those settings for the current city without changing your fare, fleet or diagnostic preferences.
+
+### Dutch support
+
+If you play in Dutch with DutchLocale, City Bikes now speaks Dutch too, including the station signs and delivery vehicles.
+
 ## 1.1.0
 
 ### Fewer empty stations

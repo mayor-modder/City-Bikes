@@ -12,9 +12,23 @@ Pick the checks that cover your change.
 - **Budget.** Compare a free ride and a paid ride with Unlimited Money off. Check rental income, fleet upkeep and station upkeep against the city budget. Station upkeep should be counted once.
 - **Appearance.** Follow the [branding checks](BRANDING.md#in-game-verification) in motion and while paused.
 
+## Settings
+
+1. Check that only **Advanced settings**, **Reset to defaults** and **Prepare for uninstall** appear initially. Reset and removal should be disabled at the main menu.
+2. In the test city, enable advanced settings and change the round trip to 5,000 m. Hide and show the controls. Check that the edit survived, then apply it and let the simulation run.
+3. Cancel a reset and check that the value stays at 5,000 m. Confirm a reset with advanced settings hidden. Resume, save a separate copy and reload it. Check for 2,500 m, lending and collection enabled, and unchanged fare and diagnostic preferences.
+
+## Prepare for uninstall
+
+1. Load a disposable copy with active rentals, a loaded truck, an empty van and at least one private bike. Record the locations of a shared station and an ordinary bike garage.
+2. Open **Options → City Bikes → Prepare for uninstall** and cancel. Check that nothing changed. Reopen it and confirm removal. Close Options and resume the simulation. Check the City Bikes panel for progress. Check that dispatch and new offers stop. Verify that riders without a private bike can keep their active rental and continue their trip. If a rider leaves town while parked bikes are being cleared, check that cleanup finishes without reclaiming the bike.
+3. Check that private bikes, the ordinary garage and unrelated trips survive. Verify all six station types, idle shared vehicles, trucks, trailers and temporary loading points are gone. If cleanup stalls or reports a problem, keep the mod enabled and reload the backup.
+4. Only after the completion message, save under another name and exit. Disable City Bikes and load the cleaned save. Run the simulation and check the former sites, traffic and logs for checkerboard objects, stranded vehicles and missing assets.
+5. Exit, re-enable City Bikes and reload the original test copy. Verify that removal does not restart and rentals still work.
+
 ## Verify a delivery from the journal
 
-Enable **Record support diagnostics** before dispatch. Wait for a new tour to finish, then pause. Under the game's user data folder, open `ModsSettings/BikesharePrototype/service-state.json` and copy the current session ID. Recording starts a new session each time you enable it.
+Under **Options → City Bikes → Advanced settings**, enable **Record support diagnostics** before dispatch. Wait for a new tour to finish, then pause. Under the game's user data folder, open `ModsSettings/BikesharePrototype/service-state.json` and copy the current session ID. Recording starts a new session each time you enable it.
 
 From the repository root in PowerShell, replace the example session ID with yours.
 

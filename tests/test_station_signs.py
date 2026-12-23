@@ -10,7 +10,7 @@ import zlib
 PROJECT = Path(__file__).resolve().parents[1] / "CityBikes"
 ART = PROJECT / "Assets" / "Branding"
 LANGUAGES = {
-    "en-US", "de-DE", "es-ES", "fr-FR", "it-IT", "ja-JP", "ko-KR", "pl-PL",
+    "en-US", "de-DE", "es-ES", "fr-FR", "it-IT", "ja-JP", "ko-KR", "nl-NL", "pl-PL",
     "pt-BR", "ru-RU", "zh-HANS", "zh-HANT",
 }
 

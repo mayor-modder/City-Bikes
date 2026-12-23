@@ -18,6 +18,8 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
     private const string Group = "CityBikes";
     private BikeshareProbeSystem _service = null!;
     private ValueBinding<string> _messages = null!;
+    private ValueBinding<string> _removal = null!;
+    private ValueBinding<int> _remaining = null!;
     private string? _language;
     private ValueBinding<bool> _visible = null!;
     private RawValueBinding _dashboard = null!;
@@ -50,6 +52,8 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
         AddBinding(_fleetStatus = new RawValueBinding(Group, "fleetStatus", WriteFleetStatus));
         AddBinding(new TriggerBinding<bool>(Group, "setPanelVisible", SetVisible));
         AddBinding(new TriggerBinding(Group, "followVan", FollowDeliveryVehicle));
+        AddBinding(_removal = new ValueBinding<string>(Group, "removal", "Idle"));
+        AddBinding(_remaining = new ValueBinding<int>(Group, "remaining", 0));
         AddBinding(new TriggerBinding<int>(Group, "setFare", SetFare));
     }
 
@@ -57,6 +61,8 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
     {
         base.OnGamePreload(purpose, mode);
         _visible.Update(false);
+        _removal.Update("Idle");
+        _remaining.Update(0);
         _nextRefresh = 0;
         _publishedBudgetRates = null;
         _publishedFleet = null;
@@ -79,6 +85,8 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
         long now = Stopwatch.GetTimestamp();
         if (now < _nextRefresh) return;
         _nextRefresh = now + Stopwatch.Frequency / 4;
+        if (_removal.active) _removal.Update(_service.Removal.ToString());
+        if (_remaining.active) _remaining.Update(_service.Remaining);
         if (_budgetRates.active && _service.NativeBudgetRates() != _publishedBudgetRates) _budgetRates.Update();
         if (_fleetStatus.active &&
             (_service.ReadFleetStatus(_emptyStations) != _publishedFleet || !_emptyStations.SequenceEqual(_publishedEmptyStations) ||
@@ -90,6 +98,16 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
             _service.RentalFare != _publishedFare || _service.HasUnlimitedRentalMoney != _publishedUnlimited ||
             !SamePeriod(open, _publishedOpen) || !SamePeriod(last, _publishedLast))
             _dashboard.Update();
+    }
+
+    internal bool CanPrepareRemoval => InGame && _service.Removal == RemovalPhase.Idle;
+
+    internal void PrepareRemoval()
+    {
+        if (!CanPrepareRemoval) return;
+        _service.RequestRemoval();
+        _removal.Update(_service.Removal.ToString());
+        SetVisible(true);
     }
 
     private void SetVisible(bool open) => _visible.Update(open && InGame);
@@ -123,7 +141,7 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
 
     private void SetFare(int fare)
     {
-        if (!InGame || !_visible.value || fare < 0 || fare > BikeshareEconomy.MaxFare) return;
+        if (!InGame || !_visible.value || _service.Removal != RemovalPhase.Idle || fare < 0 || fare > BikeshareEconomy.MaxFare) return;
         if (fare == _service.RentalFare) return;
         _service.SetRentalFare(fare);
         if (_dashboard.active) _dashboard.Update();

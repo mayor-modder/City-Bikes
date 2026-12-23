@@ -22,7 +22,9 @@ public class Mod : IMod
         if(GameManager.instance.modManager.TryGetExecutableAsset(this,out var executable))
             CityBikesMenuArtwork.Configure(executable.path,executable.isLocal);
         CityBikesMenuArtwork.TryRegister();
-        Settings = new CityBikesSettings(this); Settings.RegisterInOptionsUI(); Settings.AddLocale();
+        Settings = new CityBikesSettings(this); Settings.RegisterInOptionsUI();
+        GameManager.instance.localizationManager.onSupportedLocalesChanged += Settings.AddLocale;
+        Settings.AddLocale();
         updateSystem.UpdateBefore<StationGarageAccessSystem, Game.Pathfind.PathfindQueueSystem>(SystemUpdatePhase.MainLoop);
         updateSystem.UpdateBefore<RackReturnPathSystem, Game.Simulation.PathfindSetupSystem>(SystemUpdatePhase.MainLoop);
         updateSystem.UpdateBefore<SharedRentalSection, Game.UI.InGame.SelectedInfoUISystem>(SystemUpdatePhase.UIUpdate);
@@ -44,7 +46,12 @@ public class Mod : IMod
     public void OnDispose()
     {
         CityBikesMenuArtwork.Dispose();
-        Settings?.UnregisterInOptionsUI(); Settings = null;
+        if (Settings != null)
+        {
+            GameManager.instance.localizationManager.onSupportedLocalesChanged -= Settings.AddLocale;
+            Settings.UnregisterInOptionsUI();
+            Settings = null;
+        }
         Log.Info(nameof(OnDispose));
     }
 }

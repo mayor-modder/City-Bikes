@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 // Crowdin's export folders differ from the game's locale IDs.
 export const locales = {
   de: 'de-DE', 'es-ES': 'es-ES', fr: 'fr-FR', it: 'it-IT', ja: 'ja-JP', ko: 'ko-KR',
-  pl: 'pl-PL', 'pt-BR': 'pt-BR', ru: 'ru-RU', 'zh-CN': 'zh-HANS', 'zh-TW': 'zh-HANT'
+  nl: 'nl-NL', pl: 'pl-PL', 'pt-BR': 'pt-BR', ru: 'ru-RU', 'zh-CN': 'zh-HANS', 'zh-TW': 'zh-HANT'
 };
 export const catalog = (root, id) => path.join(root, id, 'CityBikes.json');
 const tokens = text => (text.match(/\{\w+\}/g) || []).sort();
@@ -33,7 +33,7 @@ export function readCatalog(file, source) {
 export function readCatalogs(root, { requireComplete = false } = {}) {
   const ids = ['en-US', ...Object.values(locales)];
   const folders = fs.readdirSync(root, { withFileTypes: true }).filter(d => d.isDirectory());
-  assert.deepEqual(folders.map(d => d.name).sort(), ids.sort(), 'Expected all 12 locale folders');
+  assert.deepEqual(folders.map(d => d.name).sort(), ids.sort(), 'Expected a folder for each supported locale');
   const source = readCatalog(catalog(root, 'en-US'));
   assert(Object.keys(source).length > 0, 'Empty source catalog');
   const translations = {};

@@ -2,7 +2,7 @@
 
 ## Getting started
 
-1. **Save a backup.** Before enabling City Bikes, save a separate copy of your city. Keep it if you want to play without the mod later.
+1. **Save a backup.** Before enabling City Bikes, save a separate copy of your city. Keep it in case you want to undo your changes.
 2. **Place your first station.** Open **Roads → Parking Spaces** (the P tab) and choose one of six City Bikes stations. Make sure delivery vans can reach it from a local street.
 3. **Open City Bikes.** Select the station to check **Vehicles available**. Let the simulation run, then select the bicycle icon in the upper-left toolbar. The **Rentals** chart counts pickups, including free rides.
 
@@ -34,11 +34,13 @@ Empty stations get priority. By default, vans collect parked bikes and scooters 
 
 A delivery needs stock to collect, room at the destination and somewhere to stop. A van can serve a pedestrian street from a connected local road within a 200 m walk. If only two spaces are free, a van carrying seven bikes can leave two and take the other five elsewhere.
 
-Change collection hours, vehicle limits and stock targets in **Options → City Bikes**. Select **Apply to this city** to save those changes.
+In **Options → City Bikes**, turn on **Advanced settings** to change collection hours, vehicle limits and stock targets. Select **Apply to this city** when you’re done. Hiding the controls leaves your settings in place.
+
+**Reset to defaults** restores lending and delivery settings for this city once you confirm. You don’t need to click Apply. Your fare, fleet and diagnostic preferences stay the same.
 
 ### What if a delivery vehicle disappears?
 
-A replacement can pick up the load where the vehicle disappeared. After six failed attempts, City Bikes pauses that pickup. Check road access, then select **Options → City Bikes → Apply to this city** to retry.
+A replacement can pick up the load where the vehicle disappeared. After six failed attempts, City Bikes pauses that pickup. Check road access, then select **Options → City Bikes → Advanced settings → Apply to this city** to retry.
 
 If there’s nowhere safe to stop at the pickup point for 24 consecutive in-game hours, the city loses those vehicles and stops paying for their upkeep. Restoring access resets the timer. A full destination can delay delivery without starting this timer.
 
@@ -58,7 +60,15 @@ In the city budget, look for City Bikes under **Service Fees** for income and **
 
 ## Help
 
+### How do I uninstall City Bikes?
+
+**Save a backup first.** With City Bikes still enabled, choose **Options → City Bikes → Prepare for uninstall** and confirm. Resume the simulation and open the City Bikes panel to follow progress. Cleanup removes the stations and idle vehicles. Riders without a bike of their own can keep their rental.
+
+When the panel says cleanup is complete, **save under a new name**. Exit the game, disable City Bikes and load the new save. If cleanup fails, keep the mod enabled and reload your backup. Repeat the process for each city you want to keep playing without City Bikes.
+
+### Where can I get help?
+
 - [Suggest a translation](https://crowdin.com/project/city-bikes). City Bikes follows the game’s language and works offline.
 - [Report a problem on GitHub](https://github.com/mayor-modder/City-Bikes/issues/new?template=city-bikes.yml). Include the game and mod versions, the station type and what happened.
 
-**Issues are public.** Remove names, email addresses and personal paths from screenshots and logs. If you enable **Record support diagnostics**, turn it off after reproducing the issue. It writes local files under `ModsSettings/BikesharePrototype` in the game’s user data folder.
+**Issues are public.** Remove names, email addresses and personal paths from screenshots and logs. If you enable **Record support diagnostics** under **Advanced settings**, turn it off after reproducing the issue. It writes local files under `ModsSettings/BikesharePrototype` in the game’s user data folder.

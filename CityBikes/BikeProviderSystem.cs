@@ -102,7 +102,7 @@ public partial class BikeshareProbeSystem
         { RefreshStations(frame); _lastStationRefresh = frame; }
         _offerBudget.Reset(); _providerOfferBudgetLimited=false; _providerOfferMilliseconds=0;
         var fare = EffectiveFare();
-        if (_journal.Configuration.providerEnabled && CanStartFareRoute(fare))
+        if (Removal == RemovalPhase.Idle && _journal.Configuration.providerEnabled && CanStartFareRoute(fare))
         {
             RebuildPickupGrid();
             using var actors = _providerPedestrians.ToEntityArray(Allocator.Temp);

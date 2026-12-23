@@ -1,6 +1,6 @@
 # City Bikes translations
 
-The mod ships in 12 languages. The initial translations from English were AI-generated. You can suggest corrections even when Crowdin shows **100% translated**.
+City Bikes supports the 12 base game languages and Dutch through DutchLocale. The initial translations from English were AI-generated. You can suggest corrections even when Crowdin shows **100% translated**.
 
 ## Suggest a correction
 
@@ -12,7 +12,7 @@ A proofreader reviews suggestions in Crowdin. Approved corrections reach players
 
 ## Writing tips
 
-- Keep City Bikes as the mod name. Lettering on signs and vans is maintained separately.
+- Keep City Bikes as the mod name. Suggest the local service name in `Artwork.json` on one line. We fit the lettering to signs and delivery vehicles by hand.
 - Keep placeholders such as `{count}` and `{capacity}` exactly as written, including the braces. You can move them to suit the sentence. Use a short label followed by a number if a noun would need several plural forms.
 - The station count means vehicles people can borrow there now. The citywide count also includes vehicles in transit. Reserved vehicles count as rented.
 - A collection is a pickup by a service vehicle. A rental starts when a rider picks up a bike or scooter. Recovery means retrieving cargo after losing a delivery vehicle.

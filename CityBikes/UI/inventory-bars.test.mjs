@@ -232,11 +232,11 @@ test("City Bikes toolbar opens a dedicated panel with fare, real history and ope
   bindings.panelVisible = true;
   const dashboard = slots.Game();
   assert.equal(typeof dashboard.type, "function");
+  let selectedFare = null;
   const render = () => dashboard.type(dashboard.props);
   const labels = view => collect(view, node => typeof node === "string").join(" ");
   assert.match(labels(render()), /Waiting for city data/);
 
-  let selectedFare = null;
   bindings.dashboard = {
     fare: 20, maxFare: 100, unlimitedMoney: false,
     history: {
@@ -258,6 +258,21 @@ test("City Bikes toolbar opens a dedicated panel with fare, real history and ope
   assert.deepEqual(calls.pop(), ["CityBikes", "setPanelVisible", false]);
   const pane = collect(view, node => typeof node.type === "function");
   assert.equal(pane.length, 4);
+  assert.doesNotMatch(code, /prepareRemoval|Prepare for uninstall/);
+  const cleanup = () => {
+    const controls = collect(render(), node => typeof node.type === "function");
+    assert.equal(controls.length, 1);
+    return controls[0].type(controls[0].props);
+  };
+  bindings.removal = "Draining";
+  bindings.remaining = 12;
+  assert.match(labels(cleanup()), /reservations remaining 12/);
+  assert.doesNotMatch(labels(cleanup()), /disable City Bikes/);
+  bindings.removal = "Blocked";
+  assert.match(labels(cleanup()), /reload your backup/);
+  bindings.removal = "Ready";
+  assert.match(labels(cleanup()), /Save under a new name/);
+  bindings.removal = "Idle";
   const sections = pane.map(node => node.type(node.props));
   const fare = sections.find(section => /Rental fare/.test(labels(section)));
   const input = collect(fare, node => node.type === "TextInput")[0];

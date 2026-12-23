@@ -6,7 +6,7 @@ internal static class StationSignLanguageTests
     public static void Run(Action<bool, string> check)
     {
         foreach (var locale in new[]
-            { "en-US", "de-DE", "es-ES", "fr-FR", "it-IT", "ja-JP", "ko-KR", "pl-PL", "pt-BR", "ru-RU", "zh-HANS", "zh-HANT" })
+            { "en-US", "de-DE", "es-ES", "fr-FR", "it-IT", "ja-JP", "ko-KR", "nl-NL", "pl-PL", "pt-BR", "ru-RU", "zh-HANS", "zh-HANT" })
         {
             check(StationSignLanguage.Resolve(locale) == locale, $"Use the {locale} sign");
             check(StationSignLanguage.Resolve(locale.ToLowerInvariant()) == locale, $"Normalize resource case for {locale}");
