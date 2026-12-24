@@ -4,14 +4,14 @@
     <TargetFramework>net472</TargetFramework>
     <Nullable>enable</Nullable>
     <Configurations>Debug;Release</Configurations>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <AssemblyName>BikesharePrototype</AssemblyName>
     <RootNamespace>Bikeshareprototype</RootNamespace>
     <AssemblyTitle>City Bikes</AssemblyTitle>
     <Product>City Bikes</Product>
     <PublishConfigurationPath>Properties\PublishConfiguration.xml</PublishConfigurationPath>
     <DisplayName>City Bikes</DisplayName>
-    <ShortDescription>Run a citywide bike and scooter share. Place stations, set fares and send vans and trucks to refill empty docks.</ShortDescription>
+    <ShortDescription>Start a public bike share in your city.</ShortDescription>
     <GameVersion>1.7.0f1</GameVersion>
   </PropertyGroup>
 
@@ -107,6 +107,7 @@
     <EmbeddedResource Include="Locales/it-IT/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.it-IT.json" />
     <EmbeddedResource Include="Locales/ja-JP/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.ja-JP.json" />
     <EmbeddedResource Include="Locales/ko-KR/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.ko-KR.json" />
+    <EmbeddedResource Include="Locales/nl-NL/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.nl-NL.json" />
     <EmbeddedResource Include="Locales/pl-PL/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.pl-PL.json" />
     <EmbeddedResource Include="Locales/pt-BR/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.pt-BR.json" />
     <EmbeddedResource Include="Locales/ru-RU/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.ru-RU.json" />

@@ -16,7 +16,7 @@ All vans share one wrap mesh, one material and one 2048 × 2048 embedded print f
 | Roof | 728 | 1360 | 1296 | 636 |
 | Hood | 1648 | 16 | 384 | 230 |
 
-The van uses the same 12 languages and English fallback as the station signs. After a language change, the next branding refresh updates the existing vans, even while paused. Only the active language needs a texture. The alternate three-logo vans share one separate lettering mesh.
+The van uses the same languages and English fallback as the station signs. After a language change, the next branding refresh updates the existing vans, even while paused. Only the active language needs a texture. The alternate three-logo vans share one separate lettering mesh.
 
 The hood and rear doors are navy. The roof bicycle is upright when the cab faces right. Each transparent sheet in `Assets/Branding/VanType` measures 526 × 200 pixels. Both sides share the stacked name. The smaller name fits below the left rear window.
 

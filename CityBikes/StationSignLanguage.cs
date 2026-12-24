@@ -7,7 +7,7 @@ internal static class StationSignLanguage
     public const string English = "en-US";
     private static readonly string[] Supported =
     {
-        English, "de-DE", "es-ES", "fr-FR", "it-IT", "ja-JP", "ko-KR", "pl-PL",
+        English, "de-DE", "es-ES", "fr-FR", "it-IT", "ja-JP", "ko-KR", "nl-NL", "pl-PL",
         "pt-BR", "ru-RU", "zh-HANS", "zh-HANT"
     };
 

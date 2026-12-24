@@ -64,6 +64,7 @@ public partial class BikeshareProbeSystem : GameSystemBase
         _case = null; _faulted = false; _saveMetadataRead = false; _cityBicyclePrefab=Entity.Null; _cityScootPrefab=Entity.Null;
         ResetCustodyProbe(_lastFrame);
         ResetCollectionProbe();
+        ResetRemoval();
         ResetDistribution();
         ResetEconomy();
         ResetProviderSession(_lastFrame);
@@ -99,6 +100,7 @@ public partial class BikeshareProbeSystem : GameSystemBase
         InitializeEconomy();
         InitializeCustodianCleanup();
         InitializeStopCleanup();
+        InitializeRemoval();
         InitializeCustodyProbe();
     }
 
@@ -123,6 +125,11 @@ public partial class BikeshareProbeSystem : GameSystemBase
             CaptureProviderBaseline(frame);
             TickCustodianCleanup(frame);
             TickStopCleanup(frame);
+            if (Removal != RemovalPhase.Idle)
+            {
+                UpdateRemoval(frame);
+                return;
+            }
             TickReturnedService(frame);
             if ((frame & 15) != 0) return;
             ReadDistribution();

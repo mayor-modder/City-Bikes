@@ -36,7 +36,7 @@ const approved = files => temp => {
 test('every supported language ships its complete catalog under the resource name the game reads', () => {
   const { translations } = readCatalogs(base, { requireComplete: true });
   const project = fs.readFileSync(path.join(repo, 'CityBikes/CityBikes.csproj'), 'utf8');
-  assert.equal(Object.keys(translations).length, 11);
+  assert.equal(Object.keys(translations).length, 12);
   for (const id of Object.keys(translations)) {
     assert(project.includes('Include="Locales/' + id + '/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.' + id + '.json"'));
   }
@@ -74,7 +74,7 @@ test('approved edits replace only their keys and repeated syncs make no changes'
 test('Crowdin folders keep regional variants and both Chinese scripts distinct', t => {
   const { root, dir } = fixture(t);
   const files = Object.fromEntries(Object.keys(locales).map(id => [id, { 'ui.free': 'Test ' + id }]));
-  assert.equal(sync(root, { fetchApproved: approved(files) }).length, 11);
+  assert.equal(sync(root, { fetchApproved: approved(files) }).length, 12);
   const { translations } = readCatalogs(dir);
   assert.equal(translations['zh-HANS']['ui.free'], 'Test zh-CN');
   assert.equal(translations['zh-HANT']['ui.free'], 'Test zh-TW');

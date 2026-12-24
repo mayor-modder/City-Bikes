@@ -1,6 +1,6 @@
 <Publish>
   <DisplayName Value="City Bikes" />
-  <ShortDescription Value="Run a citywide bike and scooter share. Place stations, set fares and send vans and trucks to refill empty docks." />
+  <ShortDescription Value="Start a public bike share in your city." />
   <LongDescription>
 Build a bike and scooter share network for your city. Place one of six City Bikes stations near footpaths and bicycle routes, then open the bicycle icon in the upper-left toolbar.
 
@@ -10,31 +10,25 @@ Build a bike and scooter share network for your city. Place one of six City Bike
 
 Each station starts with a finite fleet. Place it near a connected local street so a van can reach it. Collection runs overnight with daytime relief for shortages. The service retires stranded cargo after a full in-game day without a safe pickup.
 
-English and 11 AI-generated interface translations are included. The translations are awaiting human review. See the translation guide on GitHub to help improve them on Crowdin.
+City Bikes follows the game’s language, including Dutch with DutchLocale. Suggest improvements on Crowdin at https://crowdin.com/project/city-bikes.
 
-Saves with City Bikes stations depend on the mod. Back up your city before placing your first station so you can return to the original save later.
+Before disabling City Bikes, back up your city and choose Options → City Bikes → Prepare for uninstall. Follow the instructions in the City Bikes panel. Player guide: https://getcity.bike/
   </LongDescription>
   <Thumbnail Value="Properties/Thumbnail.png" />
   <Tag Value="PublicTransport" />
   <Tag Value="UITransportation" />
-  <ModVersion Value="1.1.0" />
+  <ModVersion Value="1.2.0" />
   <GameVersion Value="1.7.0f1" />
-  <ChangeLog>## Fewer empty stations
+  <ChangeLog>## Removing City Bikes from a save
 
-Stations with bikes and scooters to spare can now send them straight to stations that have run out. Empty stations get first priority, and deliveries can leave without waiting for a full load.
+You can now remove City Bikes from a city you want to keep playing. Make a backup, then choose **Options → City Bikes → Prepare for uninstall**. Keep the simulation running. When the City Bikes panel says cleanup is complete, save under a new name, exit the game and disable the mod.
 
-Vans carry 16 bikes or scooters. Stations with more than 16 spaces can send trucks carrying up to 120 in a single trip.
+## Simpler settings
 
-## Follow a delivery
+Open **Advanced settings** to adjust lending and deliveries. **Reset to defaults** restores those settings for the current city without changing your fare, fleet or diagnostic preferences.
 
-Look for the new blue City Bikes vans and trucks around town. The lettering on both matches your game language.
+## Dutch support
 
-Open **City Bikes → Fleet status** and select **Follow a delivery vehicle** to watch a delivery from above. Select it again to switch to another van or truck.
-
-## Choosing a station
-
-The build menu now shows how many bikes and scooters each station can hold.
-
-Thanks to **@toverux** on [Crowdin](https://crowdin.com/project/city-bikes) for improving the French translation.</ChangeLog>
+If you play in Dutch with DutchLocale, City Bikes now speaks Dutch too, including the station signs and delivery vehicles.</ChangeLog>
   <ExternalLink Type="github" Url="https://github.com/mayor-modder/City-Bikes" />
 </Publish>

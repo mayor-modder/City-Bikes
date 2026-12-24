@@ -50,7 +50,8 @@ test('open inspectors follow every bundled language and switch back to English',
   };
   const root = new URL('../Locales/', import.meta.url);
   const languages = fs.readdirSync(root, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name);
-  assert.equal(languages.length, 12);
+  assert.equal(languages.length, 13);
+  assert.ok(languages.includes('nl-NL'));
   for (const id of [...languages, 'en-US']) {
     const dict = JSON.parse(fs.readFileSync(new URL(id + '/CityBikes.json', root), 'utf8'));
     const panel = Object.entries(dict).filter(([key]) => /^(ui|state|inspector)\./.test(key));
