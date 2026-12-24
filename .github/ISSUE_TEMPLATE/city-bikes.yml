@@ -1,12 +1,51 @@
-name: City Bikes
-description: Report a problem, suggest a feature or ask a question.
+name: Bug report
+description: Report a crash or something that went wrong with City Bikes.
 body:
-  - type: markdown
+  - type: input
+    id: game-version
     attributes:
-      value: |
-        **Issues are public.** Remove names, email addresses and personal file paths from logs and screenshots before posting.
+      label: "Cities: Skylines II version"
+      placeholder: "e.g. 1.7.0f1"
+    validations:
+      required: true
+  - type: input
+    id: mod-version
+    attributes:
+      label: City Bikes version
+      description: Use the version in your active playset.
+      placeholder: "e.g. 1.2.0"
+    validations:
+      required: true
   - type: textarea
     id: details
     attributes:
-      label: Details
-      placeholder: If you're reporting a bug, include your game and mod versions, what you did and what happened.
+      label: What happened?
+      description: What did you expect? What happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I reproduce it?
+      description: If it only happened once, tell me what you were doing just before it happened. Include the station type if relevant.
+    validations:
+      required: true
+  - type: markdown
+    attributes:
+      value: |
+        ### Optional logs and screenshots
+
+        **Issues are public.** Remove names, email addresses and personal file paths from anything you share.
+
+        On Windows, paste this path into the File Explorer address bar:
+
+        `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II`
+
+        **Crashes** — Before restarting the game, copy `Player.log` and, if present, `Logs\CityBikes.log`. If you restarted once, look for `Player-prev.log` instead of `Player.log`. A list of active mods also helps.
+
+        **Rentals and deliveries** — In **Options → City Bikes**, turn on **Advanced settings**, then **Record support diagnostics**. Reproduce the problem and turn recording off again. In the folder above, open `ModsSettings\BikesharePrototype` and look for `service-state.json`, `observations.jsonl` and `distribution-events.jsonl`.
+  - type: textarea
+    id: attachments
+    attributes:
+      label: Logs, screenshots or active mods
+      description: Drag files here or paste a list of mods. You can put the files in a ZIP first.

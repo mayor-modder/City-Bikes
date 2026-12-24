@@ -1,0 +1,10 @@
+name: Feature request
+description: Suggest a new feature or an improvement to City Bikes.
+body:
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: What would you like to do?
+      description: Tell me what you have in mind and how you'd use it in your city.
+    validations:
+      required: true
