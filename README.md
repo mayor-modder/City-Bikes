@@ -4,7 +4,7 @@ City Bikes brings shared bicycles and scooters to Cities: Skylines II.
 
 ## Getting started
 
-Subscribe on [Paradox Mods](https://mods.paradoxplaza.com/mods/173041/Windows) and enable City Bikes in your playset. Save a separate copy of your city first. To remove City Bikes later, [prepare your save](docs/PLAYER_GUIDE.md#how-do-i-uninstall-city-bikes) before disabling the mod.
+Subscribe on [Paradox Mods](https://mods.paradoxplaza.com/mods/173041/Windows) and enable City Bikes in your playset. To remove City Bikes later, [prepare your save](docs/PLAYER_GUIDE.md#how-do-i-uninstall-city-bikes) before disabling the mod.
 
 1. **Place a station.** Open **Roads → Parking Spaces** (the P tab) and choose one of six City Bikes stations. Make sure delivery vans can reach the station from a local street.
 2. **Set the fare.** Select the bicycle icon in the upper-left toolbar. Set a citywide fare or make rides free.
@@ -14,7 +14,7 @@ The [player guide](docs/PLAYER_GUIDE.md) explains how fares work, how vans resto
 
 ## Translations
 
-City Bikes follows the game’s interface language. [Suggest a translation on Crowdin](https://crowdin.com/project/city-bikes) or read the [translation guide](TRANSLATING.md).
+City Bikes follows the game’s interface language, including Dutch with **Dutch Localization**. [Suggest a translation on Crowdin](https://crowdin.com/project/city-bikes) or read the [translation guide](TRANSLATING.md).
 
 ## License
 

@@ -12,7 +12,7 @@ Open **Advanced settings** to adjust lending and deliveries. **Reset to defaults
 
 ### Dutch support
 
-If you play in Dutch with DutchLocale, City Bikes now speaks Dutch too, including the station signs and delivery vehicles.
+If you play in Dutch with Dutch Localization, City Bikes now speaks Dutch too, including the station signs and delivery vehicles.
 
 ## 1.1.0
 
