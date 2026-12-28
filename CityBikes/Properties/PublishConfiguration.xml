@@ -5,30 +5,36 @@
 Build a bike and scooter share network for your city. Place one of six City Bikes stations near footpaths and bicycle routes, then open the bicycle icon in the upper-left toolbar.
 
 - Set a citywide fare or offer free rides. Citizens compare the fare with other ways to make their trip.
-- Check rentals, revenue and operating costs. Select an empty station in the list to find it on the map.
+- Check rentals, revenue and operating costs. Select an empty station to see how many vehicles are on the way.
 - Follow collection vans and trucks as they refill stations and pick up returned vehicles. A load can serve several stops.
 
 Each station starts with a finite fleet. Place it near a connected local street so a van can reach it. Collection runs overnight with daytime relief for shortages. The service retires stranded cargo after a full in-game day without a safe pickup.
 
-City Bikes follows the game’s language, including Dutch with Dutch Localization. Suggest improvements on Crowdin at https://crowdin.com/project/city-bikes.
+City Bikes follows the game’s language, including Danish, Dutch and Swedish with the corresponding language mods. Suggest improvements on Crowdin at https://crowdin.com/project/city-bikes.
 
 Before disabling City Bikes, back up your city and choose Options → City Bikes → Prepare for uninstall. Follow the instructions in the City Bikes panel. Player guide: https://getcity.bike/
   </LongDescription>
   <Thumbnail Value="Properties/Thumbnail.png" />
   <Tag Value="PublicTransport" />
   <Tag Value="UITransportation" />
-  <ModVersion Value="1.2.0" />
+  <ModVersion Value="1.3.0" />
   <GameVersion Value="1.7.0f1" />
-  <ChangeLog>## Removing City Bikes from a save
+  <ChangeLog>## Station activity
 
-You can now remove City Bikes from a city you want to keep playing. Make a backup, then choose **Options → City Bikes → Prepare for uninstall**. Keep the simulation running. When the City Bikes panel says cleanup is complete, save under a new name, exit the game and disable the mod.
+Select a station to see how many bikes and scooters are on the way and how many rentals started there in the last 24 hours. In existing cities, each station starts counting rentals when you first load the city after updating.
 
-## Simpler settings
+## Keep following a ride
 
-Open **Advanced settings** to adjust lending and deliveries. **Reset to defaults** restores those settings for the current city without changing your fare, fleet or diagnostic preferences.
+Select a rented bike or scooter to inspect its rider or home station. From a van or truck, you can inspect its destination. The camera stays with the vehicle you’re following.
 
-## Dutch support
+Choosing an empty station from the dashboard now closes the dashboard and opens the station’s details without moving the camera.
 
-If you play in Dutch with Dutch Localization, City Bikes now speaks Dutch too, including the station signs and delivery vehicles.</ChangeLog>
+## Fares with Unlimited Money
+
+City Bikes now uses your fare even when Unlimited Money is on. If you want rides to stay free, set the fare to ₡0.
+
+## Danish and Swedish
+
+City Bikes now follows the game’s language when you play in Danish or Swedish. Station signs, vans and trucks use the local name too. We also adjusted the lettering on delivery vehicles in all 15 languages.</ChangeLog>
   <ExternalLink Type="github" Url="https://github.com/mayor-modder/City-Bikes" />
 </Publish>

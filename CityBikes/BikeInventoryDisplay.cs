@@ -60,6 +60,26 @@ public partial class BikeshareProbeSystem
         }
         return false;
     }
+    internal (long Rentals, int Incoming) StationActivity(Entity selected)
+    {
+        if (!_stations.TryGetValue(selected, out var station)) return default;
+        var rentals = station.Rentals.Total(_rentalHistory.CurrentHour);
+        var incoming = 0;
+        if (station.Inventory.Inbound == 0) return (rentals, 0);
+        var transport = World.GetExistingSystemManaged<DistributionVanSystem>();
+        if (transport == null) return (rentals, 0);
+        foreach (var trip in transport.Trips)
+        {
+            if (trip.Target != selected || trip.State >= 3 || !_tours.TryGetValue(trip.Id, out var tour) ||
+                tour.State != 1 || tour.DeliveryPending || tour.DestinationEpoch != station.Fleet.Epoch ||
+                !Live(trip.Van) || !EntityManager.HasComponent<CityBikesVan>(trip.Van) ||
+                EntityManager.GetComponentData<CityBikesVan>(trip.Van).Token != trip.Token) continue;
+            // A partial delivery may leave cargo on the truck for a different station.
+            incoming += DistributionPolicy.DeliverySize(Cargo(tour).Count, station.Inventory.InboundFor(tour.Id));
+        }
+        return (rentals, incoming);
+    }
+
     internal string StationVehicleStatesJson(Entity selected)
     {
         if(!Live(selected)||!IsCityBikesStation(selected))return "{}";

@@ -29,7 +29,11 @@ internal static class VanWrapTests
         check(layout.Positions[17].Z > layout.Positions[16].Z && layout.Positions[19].X > layout.Positions[16].X,
             "Front roof reads upright with the cab on the right");
         var rows = TruckWrapLayout.LetterRows().ToArray();
+        check(rows[0].destination % TruckWrapLayout.Size + rows[0].count == 24 + 353 - 24 &&
+              rows[200].destination % TruckWrapLayout.Size == 24 + 1127 + 24,
+            "Keep both truck captions 24 pixels from the sun");
         check(rows.Length == 600 && rows.All(r => r.source >= 0 &&
+            r.source % VanWrapLayout.TypeWidth + r.count <= VanWrapLayout.TypeWidth &&
             r.source + r.count <= VanWrapLayout.TypeWidth * VanWrapLayout.TypeHeight &&
             r.destination >= 0 && r.destination + r.count <= TruckWrapLayout.Size * TruckWrapLayout.Size),
             "Side and rear lettering stay within the truck print and language sheet");
@@ -64,21 +68,21 @@ internal static class VanWrapTests
     internal static void Run(Action<bool, string> check)
     {
         var type = VanWrapLayout.LetterRows().ToArray();
-        check(type.Length == 534 && type.All(r => r.destination % VanWrapLayout.AtlasSize < 728),
+        check(type.Length == 543 && type.All(r => r.destination % VanWrapLayout.AtlasSize < 728),
             "The roof icon and plain hood receive no localized text");
         const int sourceWidth = VanWrapLayout.TypeWidth, atlas = VanWrapLayout.AtlasSize;
         check(type.All(r => r.source >= 0 && r.source % sourceWidth + r.count <= sourceWidth &&
               r.source + r.count <= sourceWidth * VanWrapLayout.TypeHeight && r.destination >= 0 &&
               r.destination % atlas + r.count <= atlas && r.destination + r.count <= atlas * atlas),
             "All lettering stays inside the mask and wrap");
-        check(type[0].source == 199 * sourceWidth && type[0].destination == (2047 - 91) * atlas + 615 &&
-              type[199].source == 0 && type[199].destination == (2047 - 290) * atlas + 615 &&
-              type.Take(200).Select(r => r.source).SequenceEqual(type.Skip(200).Take(200).Select(r => r.source)) &&
-              type[200].destination == (2047 - 760) * atlas + 565,
-            "Both sides get the same upright lettering with bottom-up Unity rows");
-        check(type[400] == (199 * sourceWidth + 336, (2047 - 1709) * atlas + 106, 190) &&
-              type[^1] == (66 * sourceWidth + 336, (2047 - 1842) * atlas + 106, 190),
-            "The stacked wordmark stays below the left window and clear of the handles");
+        check(type[0] == (199 * sourceWidth, (2047 - 83) * atlas + 648, 490) &&
+              type[199] == (0, (2047 - 282) * atlas + 648, 490) &&
+              type[200] == (199 * sourceWidth + 490, (2047 - 752) * atlas + 590, 448) &&
+              type[399] == (490, (2047 - 951) * atlas + 590, 448),
+            "Anchor the driver name to the window and the passenger name to the skyline");
+        check(type[400] == (399 * sourceWidth + 336, (2047 - 1700) * atlas + 59, 260) &&
+              type[^1] == (257 * sourceWidth + 336, (2047 - 1842) * atlas + 59, 260),
+            "The wordmark stays below the left window and clear of the handles");
         var fit = new VanWrapLayout(true);
         Quad(fit, new(1.21f, 0.4f, 1.2f), -Vector3.UnitZ, Vector3.UnitY);
         Quad(fit, new(1.35f, 1.5f, 1.3f), -Vector3.UnitZ, Vector3.UnitY);

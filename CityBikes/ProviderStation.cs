@@ -10,6 +10,7 @@ internal sealed class ProviderStation
     public string Prefab = "";
     public ProviderFleetBook.Fleet Fleet = null!;
     public readonly List<ProviderPickup> Pickups = new List<ProviderPickup>();
+    public readonly StationRentalHistory Rentals = new StationRentalHistory();
     public bool Ready;
     public bool LegacyQuarantined;
     public int LocalParkingHolds;

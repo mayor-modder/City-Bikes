@@ -23,6 +23,8 @@ public sealed partial class SharedRentalSection : InfoSectionBase
     public override void OnWriteProperties(IJsonWriter writer)
     {
         writer.PropertyName("renter");if(_renter==Entity.Null)writer.WriteNull();else m_NameSystem.BindName(writer,_renter);
+        writer.PropertyName("renterEntity");if(_renter==Entity.Null)writer.WriteNull();else writer.Write(_renter);
+        writer.PropertyName("stationEntity");if(_station==Entity.Null)writer.WriteNull();else writer.Write(_station);
         writer.PropertyName("station");if(_station==Entity.Null)writer.WriteNull();else m_NameSystem.BindName(writer,_station);
         writer.PropertyName("status");writer.Write(_status);
     }

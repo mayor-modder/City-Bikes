@@ -8,13 +8,13 @@ Subscribe on [Paradox Mods](https://mods.paradoxplaza.com/mods/173041/Windows) a
 
 1. **Place a station.** Open **Roads → Parking Spaces** (the P tab) and choose one of six City Bikes stations. Make sure delivery vans can reach the station from a local street.
 2. **Set the fare.** Select the bicycle icon in the upper-left toolbar. Set a citywide fare or make rides free.
-3. **Follow the fleet.** Vans and trucks refill busy stations. Expand the list under **Fleet status** and select an empty station to find it on the map.
+3. **Follow the fleet.** Vans and trucks refill busy stations. Expand the list under **Fleet status** and select an empty station to see how many vehicles are on the way.
 
 The [player guide](docs/PLAYER_GUIDE.md) explains how fares work, how vans restock stations and what to do if a delivery stalls. [Report a problem](https://github.com/mayor-modder/City-Bikes/issues/new?template=city-bikes.yml) or read the [changelog](CHANGELOG.md).
 
 ## Translations
 
-City Bikes follows the game’s interface language, including Dutch with **Dutch Localization**. [Suggest a translation on Crowdin](https://crowdin.com/project/city-bikes) or read the [translation guide](TRANSLATING.md).
+City Bikes follows the game’s interface language, including Danish, Dutch and Swedish with the corresponding language mods. [Suggest a translation on Crowdin](https://crowdin.com/project/city-bikes) or read the [translation guide](TRANSLATING.md).
 
 ## License
 

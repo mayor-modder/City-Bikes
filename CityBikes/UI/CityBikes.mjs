@@ -155,7 +155,7 @@ function registerNativeBudget(registry, api) {
   });
 }
 
-function registerCityBikesPanel(registry, api, {Button, Panel, Tooltip}) {
+function registerCityBikesPanel(registry, api, {Button, Panel, Tooltip}, selectOnly) {
   const group = "CityBikes";
   const visible = api.bindValue(group, "panelVisible", false);
   const dashboard = api.bindValue(group, "dashboard", null);
@@ -169,7 +169,6 @@ function registerCityBikesPanel(registry, api, {Button, Panel, Tooltip}) {
   const Scrollable = registry.get("game-ui/common/scrolling/scrollable.tsx", "Scrollable");
   const InfoSectionFoldout = registry.get("game-ui/game/components/selected-info-panel/shared-components/info-section/info-section-foldout.tsx",
     "InfoSectionFoldout");
-  const focusEntity = registry.get("game-ui/game/data-binding/camera-bindings.ts", "focusEntity");
   const {Money} = registry.get("game-ui/common/localization/unit.ts", "Unit");
   const useNumberFormat = registry.get("game-ui/common/localization/localized-number.tsx", "useNumberFormat");
   const setOpen = open => api.trigger(group, "setPanelVisible", open);
@@ -182,7 +181,7 @@ function registerCityBikesPanel(registry, api, {Button, Panel, Tooltip}) {
           createElement("path", {d: bicycleGlyph, fill: "white"}))));
   }
 
-  function FareControl({fare, maxFare, unlimitedMoney, draftFare, onEdit, onApply}) {
+  function FareControl({fare, maxFare, draftFare, onEdit, onApply}) {
     const t = useText();
     const formatMoney = useNumberFormat(Money);
     const [prefix, suffix] = formatMoney(0).split("0");
@@ -209,16 +208,15 @@ function registerCityBikesPanel(registry, api, {Button, Panel, Tooltip}) {
           !valid ? t("ui.range","Enter 0 to {max}",{max:maxFare}) : amount === 0 ? t("ui.free","Free rides") : t("ui.perRide","per ride")),
         createElement(Button, {variant: "primary", disabled: !canApply, onSelect: apply}, t("ui.apply","Apply fare"))),
       createElement("div", {style: {...subtle, marginTop: "8rem"}},
-        unlimitedMoney ? t("ui.unlimited","Rentals are free while unlimited money is active.") : t("ui.newOffers","Applies to new bike and scooter offers across the city.")));
+        t("ui.newOffers","Applies to new bike and scooter offers across the city.")));
   }
 
   function FleetStatusCard({fleet}) {
-    const t = useText();
-    function showStation(entity) {
-      api.trigger("selectedInfo", "selectEntity", entity);
-      focusEntity(entity);
+    function inspectStation(entity) {
+      setOpen(false);
+      selectOnly(entity);
     }
-
+    const t = useText();
     const stationSummary = fleet && t("ui.emptyCount","{empty} of {total} stations empty",{empty:number(fleet.emptyStations.length),total:number(fleet.stationCount)});
     return createElement("div", {style: card},
       createElement("div", {style: {...row, marginBottom: "8rem", flexWrap: "wrap"}},
@@ -238,7 +236,7 @@ function registerCityBikesPanel(registry, api, {Button, Panel, Tooltip}) {
                 createElement("ul", {"aria-label": t("ui.empty","Empty stations"), style: {margin: 0, padding: 0, listStyle: "none"}},
                   ...fleet.emptyStations.map(({entity, name, address}) => createElement("li", {
                     key: entity.index + ":" + entity.version, style: {padding: "5rem 4rem"}
-                  }, createElement(Button, {variant: "text", style: {alignSelf: "flex-start"}, onSelect: () => showStation(entity)}, name),
+                  }, createElement(Button, {variant: "text", style: {alignSelf: "flex-start"}, onSelect: () => inspectStation(entity)}, name),
                     address && createElement("div", {style: subtle}, address)))))
             : createElement("div", {style: subtle}, stationSummary)))
         : createElement("div", {style: subtle}, t("ui.loadingFleet","Waiting for fleet data")));
@@ -375,7 +373,7 @@ function registerCityBikesPanel(registry, api, {Button, Panel, Tooltip}) {
       createElement("div", {style: {padding: "8rem"}},
         phase !== "Idle" ? createElement(RemovalProgress) : data
           ? createElement("div", null,
-              createElement(FareControl, {fare: data.fare, maxFare: data.maxFare, unlimitedMoney: data.unlimitedMoney,
+              createElement(FareControl, {fare: data.fare, maxFare: data.maxFare,
                 draftFare, onEdit: setDraftFare, onApply: applyFare}),
               createElement(RentalActivity, {history: data.history}),
               createElement(FleetStatusCard, {fleet}),
@@ -396,22 +394,35 @@ export default function register(registry) {
   const InfoSection=registry.get(base+"shared-components/info-section/info-section.tsx","InfoSection");
   const InfoRow=registry.get(base+"shared-components/info-row/info-row.tsx","InfoRow");
   const CapacityBar=registry.get(base+"shared-components/capacity-bar/capacity-bar.tsx","CapacityBar");
-  const BikeInventorySection=({kind,amount,capacity,status,destination,destinationLabel,destinationText,publicParked=0,publicCapacity=0}) => {
+  const BikeInventorySection=({kind,amount,capacity,status,destination,destinationEntity,rentals=0,incoming=0,destinationLabel,destinationText,publicParked=0,publicCapacity=0}) => {
     const t = useText();
-    return createElement(InfoSection,null,
+    return createElement(InfoSection,{disableFocus:!!destinationEntity},
     createElement(InfoRow,{left:kind!=="vehicle"?t("ui.stock","Vehicles available"):t("ui.cargo","Vehicles onboard")}),
     createElement(CapacityBar,{progress:amount,max:capacity,plain:true},t("ui.vehicles","{count} / {capacity} vehicles",{count:amount,capacity})),
     !!status&&createElement(InfoRow,{left:t("ui.status","Status"),right:t(stateKeys[status], status)}),
-    kind==="vehicle"&&!!destinationLabel&&createElement(InfoRow,{left:t(stateKeys[destinationLabel], destinationLabel),right:destination?createElement(LocalizedEntityName,{value:destination}):destinationText||t("ui.awaiting","Awaiting destination")}),
+    kind==="vehicle"&&!!destinationLabel&&entityRow(t(stateKeys[destinationLabel], destinationLabel), destination, destinationEntity, destinationText||t("ui.awaiting","Awaiting destination")),
+    kind==="station"&&createElement(InfoRow,{left:t("ui.incoming","Vehicles on the way"),right:number(incoming)}),
+    kind==="station"&&createElement(InfoRow,{left:t("ui.stationRentals","Rentals in the last 24 hours"),right:number(rentals)}),
     kind!=="vehicle"&&createElement(InfoRow,{left:t("ui.parking","Public bicycle parking")}),
     kind!=="vehicle"&&createElement(CapacityBar,{progress:publicParked,max:publicCapacity,plain:true},t("ui.spaces","{count} / {capacity} spaces",{count:publicParked,capacity:publicCapacity})));
   };
   const LocalizedEntityName=registry.get("game-ui/common/localization/localized-entity-name.tsx","LocalizedEntityName");
-  const SharedRentalSection=({renter,station,status})=> {
+  function selectOnly(entity) {
+    api.trigger("selectedInfo", "selectEntity", entity);
+  }
+
+  const InfoLink = registry.get(base+"shared-components/info-link/info-link.tsx", "InfoLink");
+  function entityRow(left, value, entity, fallback) {
+    const name = value ? createElement(LocalizedEntityName, {value}) : fallback;
+    return value && entity
+      ? createElement(InfoRow, {left, link:createElement(InfoLink, {onSelect:() => selectOnly(entity)}, name)})
+      : createElement(InfoRow, {left, right:name});
+  }
+  const SharedRentalSection=({renter,renterEntity,station,stationEntity,status})=> {
     const t = useText();
-    return createElement(InfoSection,null,
-    renter&&createElement(InfoRow,{left:t("ui.renter","Renter"),right:createElement(LocalizedEntityName,{value:renter})}),
-    createElement(InfoRow,{left:t("ui.home","Home station"),right:station?createElement(LocalizedEntityName,{value:station}):t("ui.removed","Station removed")}),
+    return createElement(InfoSection,{disableFocus:!!(stationEntity || renterEntity)},
+    renter&&entityRow(t("ui.renter","Renter"), renter, status==="Rented" ? renterEntity : null),
+    entityRow(t("ui.home","Home station"), station, stationEntity, t("ui.removed","Station removed")),
     createElement(InfoRow,{left:t("ui.rentalStatus","Rental status"),right:t(stateKeys[status], status)}));
   };
   const api=window["cs2/api"];
@@ -422,7 +433,6 @@ export default function register(registry) {
   function sharedVehicleOverride(NativePrivateVehicle) {
     if (!NativePrivateVehicle || !selectedInfo || !api) return {};
     const labels = registry.get("game-ui/common/localization/loc.generated.ts", "Loc").SelectedInfoPanel;
-    const InfoLink = registry.get(base+"shared-components/info-link/info-link.tsx", "InfoLink");
     const NavigationScope = registry.get("game-ui/common/focus/auto-navigation-scope.tsx", "AutoNavigationScope");
     const Paragraphs = registry.get("game-ui/common/text/formatted-paragraphs.tsx", "FormattedParagraphs");
 
@@ -460,7 +470,7 @@ export default function register(registry) {
   }));
   if(api){
     const ui = window["cs2/ui"];
-    if (ui) registerCityBikesPanel(registry, api, ui);
+    if (ui) registerCityBikesPanel(registry, api, ui, selectOnly);
     registerNativeBudget(registry, api);
     const states=api.bindValue("CityBikes","distributionVehicleStates","{}");
     registry.extend(base+"selected-info-sections/shared-sections/vehicles-section/vehicles-section.tsx","VehicleItem",NativeVehicleItem=>props=>{

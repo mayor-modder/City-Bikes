@@ -12,6 +12,17 @@
       0.535
     ]
   },
+  "da-DK": {
+    "lines": ["Bycykler"],
+    "font": "",
+    "left": 46,
+    "box": [0.760355, 0.526073]
+  },
+  "sv-SE": {
+    "lines": ["Stads", "cyklar"],
+    "font": "",
+    "box": [0.434363, 0.473373, 0.218993, 0.355248]
+  },
   "de-DE": {
     "lines": [
       "Stadt",

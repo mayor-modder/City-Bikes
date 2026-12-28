@@ -22,8 +22,10 @@ class BikeshareEconomicsLifecycleTests(unittest.TestCase):
         write = method("CityBikesPersistence", "public void Serialize<TWriter>")
         lease = source("ProviderLease")
 
-        self.assertRegex(read, r"if \(schema < 1 \|\| schema > 9\)")
-        self.assertIn("writer.Write(9);", write)
+        self.assertRegex(read, r"if \(schema < 1 \|\| schema > 10\)")
+        self.assertIn("writer.Write(10);", write)
+        self.assertIn("station.Rentals.Snapshot", write)
+        self.assertRegex(read, r"if \(schema >= 10\)\s*\{\s*reader\.Read\(out int hours\);")
         self.assertRegex(lease, r"public int FareQuote;")
         self.assertRegex(lease, r"public Entity FareHousehold;")
         self.assertRegex(lease, r"public int FarePayment = -1;")

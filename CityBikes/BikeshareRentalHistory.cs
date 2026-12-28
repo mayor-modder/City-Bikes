@@ -12,6 +12,7 @@ internal sealed class BikeshareRentalHistory
     private readonly RentalHistoryBucket[] _buckets = new RentalHistoryBucket[RetainedHours];
     private long _startTick = -1;
     private long _currentHour = -1;
+    internal long CurrentHour => _currentHour;
     public long CurrentTick { get; private set; } = -1;
     public long Revision { get; private set; }
     public bool Started => CurrentTick >= 0;
@@ -176,4 +177,39 @@ internal readonly struct RentalHistorySnapshot
     public long StartTick { get; }
     public long CurrentTick { get; }
     public RentalHistoryBucket[] Buckets { get; }
+}
+
+// Use the same hour boundaries as the city dashboard, without retaining individual rides.
+internal sealed class StationRentalHistory
+{
+    public const int Hours = 24;
+    private readonly (long Hour, int Count)[] _slots = new (long, int)[Hours];
+
+    public void Record(long hour)
+    {
+        if (hour < 0) return;
+        ref var slot = ref _slots[hour % Hours];
+        slot = (hour, slot.Hour == hour ? checked(slot.Count + 1) : 1);
+    }
+
+    public long Total(long now)
+    {
+        long total = 0;
+        foreach (var slot in _slots)
+            if (slot.Hour <= now && slot.Hour > now - Hours) total += slot.Count;
+        return total;
+    }
+
+    public IEnumerable<(long Hour, int Count)> Snapshot(long now)
+    {
+        foreach (var slot in _slots)
+            if (slot.Count > 0 && slot.Hour <= now && slot.Hour > now - Hours) yield return slot;
+    }
+
+    public void Restore(long hour, int count)
+    {
+        if (hour < 0 || count <= 0 || _slots[hour % Hours].Count != 0)
+            throw new InvalidOperationException("Invalid station rental bucket.");
+        _slots[hour % Hours] = (hour, count);
+    }
 }

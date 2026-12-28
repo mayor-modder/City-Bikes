@@ -123,7 +123,7 @@ public partial class BikeshareProbeSystem : IDefaultSerializable, ISerializable,
     {
         Dependency.Complete(); EntityManager.CompleteAllTrackedJobs();
         WriteServiceState("service-save-snapshot.json");
-        writer.Write(9);
+        writer.Write(10);
         writer.Write(_journal.Configuration.providerEnabled);
         writer.Write(_stations.Count);
         foreach (var station in _stations.Values)
@@ -138,6 +138,9 @@ public partial class BikeshareProbeSystem : IDefaultSerializable, ISerializable,
             }
             writer.Write(inventory.Inbound.Count);
             foreach (var entry in inventory.Inbound) { writer.Write(entry.Operation); writer.Write(entry.Count); }
+            var rentals = new List<(long Hour, int Count)>(station.Rentals.Snapshot(_rentalHistory.CurrentHour));
+            writer.Write(rentals.Count);
+            foreach (var bucket in rentals) { writer.Write(bucket.Hour); writer.Write(bucket.Count); }
         }
         writer.Write(_providerLeases.Count);
         foreach (var lease in _providerLeases.Values)
@@ -161,7 +164,7 @@ public partial class BikeshareProbeSystem : IDefaultSerializable, ISerializable,
     {
         _loadedForCleanup = false;
         _saveMetadataRead = true;
-        reader.Read(out int schema); if (schema < 1 || schema > 9) throw new InvalidOperationException("Unsupported City Bikes save schema.");
+        reader.Read(out int schema); if (schema < 1 || schema > 10) throw new InvalidOperationException("Unsupported City Bikes save schema.");
         _stations.Clear(); _fleets.Clear(); ClearProviderLeases(); _legacyStations.Clear(); _unresolvedLegacyBuildings.Clear(); _offerHistory.Clear();_stationReturns.Clear();
         reader.Read(out bool enabled); _savedLending = enabled; _journal.Configuration.providerEnabled = enabled;
         reader.Read(out int count); CheckCount(count);
@@ -181,6 +184,18 @@ public partial class BikeshareProbeSystem : IDefaultSerializable, ISerializable,
             { reader.Read(out string operation); reader.Read(out int amount); state.Inbound.Add(new ProviderInboundEntry { Operation = operation, Count = amount }); }
             var station = new ProviderStation { Building = building, Prefab = prefab, LegacyQuarantined = legacy,
                 Fleet = _fleets.Restore(building == Entity.Null ? "retired:" + epoch : ProbeJournal.Key(building), epoch, state) };
+            if (schema >= 10)
+            {
+                reader.Read(out int hours);
+                if (hours < 0 || hours > StationRentalHistory.Hours)
+                    throw new InvalidOperationException("Invalid station rental history size.");
+                for (var i = 0; i < hours; i++)
+                {
+                    reader.Read(out long hour);
+                    reader.Read(out int pickups);
+                    station.Rentals.Restore(hour, pickups);
+                }
+            }
             // Removed accounts need a dictionary identity even if their serialized building maps to null.
             var key = building == Entity.Null ? new Entity { Index = -1 - n, Version = 1 } : building;
             _stations.Add(key, station); accounts.Add(epoch, station);

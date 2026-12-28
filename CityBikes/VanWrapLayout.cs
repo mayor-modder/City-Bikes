@@ -11,17 +11,16 @@ internal sealed class VanWrapLayout
     internal enum Face { Driver, Passenger, Rear, Roof, Hood }
 
     internal const int AtlasSize = 2048;
-    internal const int TypeWidth = 526, TypeHeight = 200;
+    internal const int TypeWidth = 1300, TypeHeight = 400;
     internal const int SideWidth = 336, SideHeight = 200;
 
-    // Each language supplies just one small sheet of white type. Both side
-    // panels read in the same direction and share the first rectangle.
+    // The first 336 x 200 is reserved for the fallback logo mesh.
+    // Side masks start at the visible ink, regardless of word length.
     private static readonly (int x, int y, int w, int h, int left, int top)[] Lettering =
     {
-        (0, 0, SideWidth, SideHeight, 615, 91),
-        (0, 0, SideWidth, SideHeight, 565, 760),
-        // Original 0.70 m logo at (-0.57, 1.25) on the left door, at 272 px/m.
-        (SideWidth, 0, 190, 134, 106, 1709)
+        (0, 200, 490, 200, 648, 83),    // Driver, 96 px past the cab window
+        (490, 200, 448, 200, 590, 752), // Passenger, aligned to the skyline
+        (336, 0, 260, 143, 59, 1700)   // Below the left rear window
     };
 
     // The artboards have a top-left origin, Unity pixel arrays start at the bottom.
