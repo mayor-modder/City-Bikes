@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 
 // Crowdin's export folders differ from the game's locale IDs.
 export const locales = {
-  de: 'de-DE', 'es-ES': 'es-ES', fr: 'fr-FR', it: 'it-IT', ja: 'ja-JP', ko: 'ko-KR',
+  da: 'da-DK', 'sv-SE': 'sv-SE', de: 'de-DE', 'es-ES': 'es-ES', fr: 'fr-FR', it: 'it-IT', ja: 'ja-JP', ko: 'ko-KR',
   nl: 'nl-NL', pl: 'pl-PL', 'pt-BR': 'pt-BR', ru: 'ru-RU', 'zh-CN': 'zh-HANS', 'zh-TW': 'zh-HANT'
 };
 export const catalog = (root, id) => path.join(root, id, 'CityBikes.json');

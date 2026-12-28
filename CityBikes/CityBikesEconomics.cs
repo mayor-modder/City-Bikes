@@ -69,30 +69,21 @@ public partial class BikeshareProbeSystem
             _nextEconomyRateFrame = frame + 1024;
         }
         var accrued = _economy.Advance(_economyCalendarTime, MaintainedFleetCount(), _stationUpkeepPerMonth);
-        if (TryGetTreasury(out var city, out var treasury))
+        _maintenanceDue += accrued;
+        if (_maintenanceDue > 0 && TryGetTreasury(out var city, out var treasury))
         {
-            if (treasury.m_Unlimited)
+            // Read the underlying balance on a copy. Unlimited Money displays the cap.
+            var balance = treasury;
+            balance.m_Unlimited = false;
+            var room = (long)balance.money + PlayerMoney.kMaxMoney;
+            var paid = (int)Math.Min(Math.Min(room, _maintenanceDue), int.MaxValue);
+            if (paid > 0)
             {
-                _maintenanceDue = 0;
-            }
-            else
-            {
-                _maintenanceDue += accrued;
-                var room = (long)treasury.money + PlayerMoney.kMaxMoney;
-                var paid = (int)Math.Min(Math.Min(room, _maintenanceDue), int.MaxValue);
-                if (paid > 0)
-                {
-                    treasury.Subtract(paid);
-                    EntityManager.SetComponentData(city, treasury);
-                    _maintenanceDue -= paid;
-                }
+                treasury.Subtract(paid);
+                EntityManager.SetComponentData(city, treasury);
+                _maintenanceDue -= paid;
             }
         }
-        else
-        {
-            _maintenanceDue += accrued;
-        }
-
     }
 
     private long MaintainedFleetCount()
@@ -113,18 +104,8 @@ public partial class BikeshareProbeSystem
         Live(building) && EntityManager.HasComponent<Building>(building) &&
         !EntityManager.HasComponent<Destroyed>(building) && !EntityManager.HasComponent<Abandoned>(building);
 
-    private int EffectiveFare()
-    {
-        if (_economy.Fare == 0) return 0;
-        return TryGetTreasury(out _, out var treasury) && treasury.m_Unlimited ? 0 : _economy.Fare;
-    }
-
-    private bool CanQuoteFare(Entity household, int fare)
-    {
-        if (fare == 0) return true;
-        return TryGetTreasury(out _, out var treasury) && !treasury.m_Unlimited &&
-            treasury.money <= PlayerMoney.kMaxMoney - fare && HasFareFunds(household, fare);
-    }
+    private bool CanQuoteFare(Entity household, int fare) =>
+        fare == 0 || (TryGetTreasury(out _, out _) && HasFareFunds(household, fare));
 
     private bool HasFareFunds(Entity household, int fare) =>
         Live(household) && EntityManager.HasBuffer<Resources>(household) &&
@@ -147,8 +128,7 @@ public partial class BikeshareProbeSystem
         if (lease.FarePayment >= 0) return;
         var fare = lease.FareQuote;
         var received = 0;
-        if (fare > 0 && lease.FareRouteApproved && TryGetTreasury(out var city, out var treasury) && !treasury.m_Unlimited &&
-            treasury.money <= PlayerMoney.kMaxMoney - fare &&
+        if (fare > 0 && lease.FareRouteApproved && TryGetTreasury(out var city, out var treasury) &&
             Live(lease.Citizen) && EntityManager.HasComponent<HouseholdMember>(lease.Citizen) &&
             EntityManager.GetComponentData<HouseholdMember>(lease.Citizen).m_Household == lease.FareHousehold &&
             HasFareFunds(lease.FareHousehold, fare))
@@ -156,6 +136,7 @@ public partial class BikeshareProbeSystem
             var resources = EntityManager.GetBuffer<Resources>(lease.FareHousehold);
             var balance = EconomyUtils.GetResources(Resource.Money, resources);
             EconomyUtils.SetResources(Resource.Money, resources, balance - fare);
+            // PlayerMoney.Add caps the balance. A full treasury must not block rentals.
             treasury.Add(fare);
             EntityManager.SetComponentData(city, treasury);
             received = fare;
@@ -164,12 +145,15 @@ public partial class BikeshareProbeSystem
         if (_economy.Open.Month >= 0) _economy.RecordPickup(received);
         if (!_rentalHistory.Started) TickRentalHistory(lease.BoardFrame);
         _rentalHistory.RecordPickup(received);
+        // Returned bikes can be borrowed at a different station or a public rack.
+        var pickup = BikeshareProvider(lease.PickupLane);
+        if (pickup != Entity.Null && _stations.TryGetValue(pickup, out var origin))
+            origin.Rentals.Record(_rentalHistory.CurrentHour);
     }
 
     internal (long Rentals, long Fleet, long Stations)? NativeBudgetRates()
     {
         if (_economyCalendarTime < 0) return null;
-        if (HasUnlimitedRentalMoney) return (0L, 0L, _stationUpkeepPerMonth);
         var recent = _rentalHistory.Read().LastDay;
         var monthTicks = (decimal)BikeshareRentalHistory.TicksPerDay * Math.Max(1, _economyTime.daysPerYear) / 12;
         // A new history needs an hour of receipts before projecting a monthly rate.

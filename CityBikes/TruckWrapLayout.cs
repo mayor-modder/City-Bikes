@@ -19,10 +19,13 @@ internal sealed class TruckWrapLayout
 
     internal static IEnumerable<(int source, int destination, int count)> LetterRows()
     {
-        foreach (var (left, top) in new[] { (36, 39), (1153, 367), (1104, 1540) })
-            for (int y = 0; y < VanWrapLayout.SideHeight; ++y)
-                yield return ((VanWrapLayout.TypeHeight - 1 - y) * VanWrapLayout.TypeWidth,
-                    (Size - 1 - top - y) * Size + left, VanWrapLayout.SideWidth);
+        // Both side captions end 24 pixels from the sun, on opposite edges.
+        foreach (var (x, y, width, left, top) in new[] {
+            (976, 0, 317, 36, 36), (938, 200, 317, 1175, 364), (596, 0, 380, 1090, 1540)
+        })
+            for (int row = 0; row < VanWrapLayout.SideHeight; ++row)
+                yield return ((VanWrapLayout.TypeHeight - 1 - y - row) * VanWrapLayout.TypeWidth + x,
+                    (Size - 1 - top - row) * Size + left, width);
     }
 
     internal TruckWrapLayout()

@@ -34,7 +34,6 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
     private (long Rentals, long Fleet, long Stations)? _publishedBudgetRates;
     private BikeshareEconomyMonth? _publishedOpen, _publishedLast;
     private int _publishedFare;
-    private bool _publishedUnlimited;
     private long _publishedHistoryRevision, _nextRefresh;
 
     public override GameMode gameMode => GameMode.Game;
@@ -95,7 +94,7 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
         if (!_dashboard.active) return;
         var (open, last) = _service.OperatingBudget();
         if (_service.RentalHistoryRevision != _publishedHistoryRevision ||
-            _service.RentalFare != _publishedFare || _service.HasUnlimitedRentalMoney != _publishedUnlimited ||
+            _service.RentalFare != _publishedFare ||
             !SamePeriod(open, _publishedOpen) || !SamePeriod(last, _publishedLast))
             _dashboard.Update();
     }
@@ -222,15 +221,12 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
         // The raw binding publishes an initial snapshot on subscribe, even while paused.
         (_publishedOpen, _publishedLast) = _service.OperatingBudget();
         _publishedFare = _service.RentalFare;
-        _publishedUnlimited = _service.HasUnlimitedRentalMoney;
         _publishedHistoryRevision = _service.RentalHistoryRevision;
-        writer.MapBegin(6u);
+        writer.MapBegin(5u);
         writer.Write("fare");
         writer.Write(_publishedFare);
         writer.Write("maxFare");
         writer.Write(BikeshareEconomy.MaxFare);
-        writer.Write("unlimitedMoney");
-        writer.Write(_publishedUnlimited);
         writer.Write("monthToDate");
         WriteMonth(writer, _publishedOpen);
         writer.Write("lastCompleteMonth");
@@ -319,7 +315,6 @@ public sealed partial class CityBikesPanelUISystem : UISystemBase
 public partial class BikeshareProbeSystem
 {
     internal int RentalFare => _economy.Fare;
-    internal bool HasUnlimitedRentalMoney => TryGetTreasury(out _, out var treasury) && treasury.m_Unlimited;
 
     internal void SetRentalFare(int fare) => _economy.Fare = fare;
 

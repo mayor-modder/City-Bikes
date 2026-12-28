@@ -14,10 +14,10 @@ $height = 584
 $white = [Windows.Media.Brushes]::White
 foreach ($lang in $spec.PSObject.Properties) {
     $id = $lang.Name
-    # box gives the two ink widths, then the two baselines, relative to the poster width.
+    # box gives each line's ink width, then each baseline, relative to the poster width.
     # East Asian scripts use the bottom of the visible ink for alignment.
     $type = $lang.Value
-    if ($id -cnotmatch '^[a-z]{2}-[A-Z]{2,4}$' -or $type.lines.Count -ne 2) { throw 'Invalid sign label' }
+    if ($id -cnotmatch '^[a-z]{2}-[A-Z]{2,4}$' -or $type.lines.Count -notin 1,2 -or $type.box.Count -ne (2 * $type.lines.Count)) { throw 'Invalid sign label' }
     $file = if ($type.font) { Join-Path $Fonts ('NotoSans' + $type.font + '-Bold.ttf') } else { $Inter }
     $font = [Windows.Media.GlyphTypeface]::new([uri](Resolve-Path -LiteralPath $file).Path)
     $tracking = if ($type.font) {-20} else {-34}
@@ -26,7 +26,8 @@ foreach ($lang in $spec.PSObject.Properties) {
     $drawing = $visual.RenderOpen()
     $pen = [Windows.Media.Pen]::new($white, $stroke)
     $pen.LineJoin = [Windows.Media.PenLineJoin]::Round
-    foreach ($line in 0,1) {
+    $left = if ($null -ne $type.left) { $type.left } else { $width * 0.058 }
+    for ($line = 0; $line -lt $type.lines.Count; $line++) {
         $group = [Windows.Media.GeometryGroup]::new()
         $group.FillRule = [Windows.Media.FillRule]::Nonzero
         $offset = 0
@@ -43,9 +44,9 @@ foreach ($lang in $spec.PSObject.Properties) {
         $ink = $group.GetRenderBounds($pen)
         $sx = $width * $type.box[$line] / $ink.Width
         $sy = if ($type.font) { [math]::Min($sx, 201/$ink.Height) } else { $sx }
-        $x = [math]::Round($width * 0.058 - $ink.Left * $sx)
+        $x = [math]::Round($left - $ink.Left * $sx)
         if ($id -eq "en-US" -and $line -eq 1) { $x += [math]::Round($width * .01) }
-        $y = [math]::Round($width * $type.box[$line+2])
+        $y = [math]::Round($width * $type.box[$line+$type.lines.Count])
         if ($type.font) { $y -= $ink.Bottom * $sy }
         $top = $y + $ink.Top * $sy
         $bottom = $y + $ink.Bottom * $sy

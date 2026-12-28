@@ -4,7 +4,7 @@
     <TargetFramework>net472</TargetFramework>
     <Nullable>enable</Nullable>
     <Configurations>Debug;Release</Configurations>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <AssemblyName>BikesharePrototype</AssemblyName>
     <RootNamespace>Bikeshareprototype</RootNamespace>
     <AssemblyTitle>City Bikes</AssemblyTitle>
@@ -107,6 +107,8 @@
     <EmbeddedResource Include="Locales/it-IT/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.it-IT.json" />
     <EmbeddedResource Include="Locales/ja-JP/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.ja-JP.json" />
     <EmbeddedResource Include="Locales/ko-KR/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.ko-KR.json" />
+    <EmbeddedResource Include="Locales/da-DK/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.da-DK.json" />
+    <EmbeddedResource Include="Locales/sv-SE/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.sv-SE.json" />
     <EmbeddedResource Include="Locales/nl-NL/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.nl-NL.json" />
     <EmbeddedResource Include="Locales/pl-PL/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.pl-PL.json" />
     <EmbeddedResource Include="Locales/pt-BR/CityBikes.json" WithCulture="false" LogicalName="Bikeshareprototype.Locale.pt-BR.json" />

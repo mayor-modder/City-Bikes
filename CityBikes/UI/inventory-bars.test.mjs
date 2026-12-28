@@ -27,10 +27,12 @@ test("native capacity bars show available station stock and actual vehicle cargo
 
 test("rental inspector displays renter and home station without stale ownership", async () => {
   const code=await fs.readFile(new URL("./CityBikes.mjs",import.meta.url),"utf8");
-  const context=vm.createContext({console,window:{React:{createElement:(type,props,...children)=>({type,props:props||{},children})}}});
+  const calls=[];
+  const api={bindValue:()=>null,trigger:(...args)=>calls.push(args)};
+  const context=vm.createContext({console,window:{"cs2/api":api,React:{createElement:(type,props,...children)=>({type,props:props||{},children})}}});
   const mod=new vm.SourceTextModule(code,{context});await mod.link(()=>{});await mod.evaluate();
   let components={};
-  mod.namespace.default({get:(path,name)=>name,extend:(path,name,apply)=>{components=apply(components);}});
+  mod.namespace.default({get:(path,name)=>name==="focusEntity" ? entity=>calls.push(["focus",entity]) : name,extend:(path,name,apply)=>{if(name==="selectedInfoSectionComponents") components=apply(components);}});
   const render=components["Bikeshareprototype.SharedRentalSection"];
   assert.equal(typeof render,"function");
   const renter={name:"Sam Rider"},station={name:"Central Station"};
@@ -40,7 +42,30 @@ test("rental inspector displays renter and home station without stale ownership"
   assert.equal(rented.children[0].props.right.props.value,renter);
   assert.equal(rented.children[1].props.left,"Home station");
   assert.equal(rented.children[1].props.right.props.value,station);
-  const returned=render({renter:null,station,status:"Available"});
+  const renterEntity={index:17,version:4};
+  const row=render({renter,renterEntity,station,status:"Rented"}).children[0];
+  assert.equal(row.props.link.type,"InfoLink");
+  assert.equal(row.props.link.children[0].props.value,renter);
+  row.props.link.props.onSelect();
+  assert.deepEqual(calls,[["selectedInfo","selectEntity",renterEntity]]);
+  const stationEntity={index:12,version:2};
+  for (const status of ["Rented", "Available"]) {
+    const home=render({station,stationEntity,status}).children[1].props.link;
+    calls.length=0;
+    assert.equal(home.children[0].props.value,station);
+    home.props.onSelect();
+    assert.deepEqual(calls,[["selectedInfo","selectEntity",stationEntity]]);
+  }
+  const vehicle=components["Bikeshareprototype.BikeInventorySection"];
+  const delivery=vehicle({kind:"vehicle",destination:station,destinationEntity:stationEntity,destinationLabel:"Delivery destination"});
+  const link=delivery.children[3].props.link;
+  calls.length=0;
+  assert.equal(link.children[0].props.value,station);
+  link.props.onSelect();
+  assert.deepEqual(calls,[["selectedInfo","selectEntity",stationEntity]]);
+  assert.equal(render({station:null,status:"Rented"}).children[1].props.link,undefined);
+  assert.ok(!delivery.children[4] && !delivery.children[5]);
+  const returned=render({renter:null,renterEntity,station,status:"Available"});
   assert.ok(!returned.children[0]);
   assert.equal(returned.children[2].props.right,"Available");
 });
@@ -71,9 +96,14 @@ test("station split shows public racks and pending registration",async()=>{
   const mod=new vm.SourceTextModule(code,{context});await mod.link(()=>{});await mod.evaluate();let components={};
   mod.namespace.default({get:(path,name)=>name,extend:(path,name,apply)=>{components=apply(components);}});
   const render=components["Bikeshareprototype.BikeInventorySection"];
-  const view=render({kind:"station",amount:400,capacity:400,publicParked:4,publicCapacity:52});
-  assert.equal(view.children[4].props.left,"Public bicycle parking");
-  assert.equal(view.children[5].props.progress,4);assert.equal(view.children[5].props.max,52);
+  const view=render({kind:"station",amount:400,capacity:400,incoming:2,rentals:37,publicParked:4,publicCapacity:52});
+  assert.equal(view.children[4].props.right,"2");
+  assert.equal(view.children[5].props.right,"37");
+  const empty=render({kind:"station",amount:0,capacity:16});
+  assert.equal(empty.children[4].props.right,"0");
+  assert.equal(empty.children[5].props.right,"0");
+  assert.equal(view.children[6].props.left,"Public bicycle parking");
+  assert.equal(view.children[7].props.progress,4);assert.equal(view.children[7].props.max,52);
   const pending=render({kind:"stationPending",amount:0,capacity:0,status:"Station initializing"});
   assert.equal(pending.children[0].props.left,"Vehicles available");assert.equal(pending.children[2].props.right,"Station initializing");
 });
@@ -238,7 +268,7 @@ test("City Bikes toolbar opens a dedicated panel with fare, real history and ope
   assert.match(labels(render()), /Waiting for city data/);
 
   bindings.dashboard = {
-    fare: 20, maxFare: 100, unlimitedMoney: false,
+    fare: 20, maxFare: 100, unlimitedMoney: true,
     history: {
       lastDay: {pickups: 7, revenue: 100, coveredHours: 5},
       lastWeek: {pickups: 7, revenue: 100, coveredHours: 5},
@@ -277,6 +307,8 @@ test("City Bikes toolbar opens a dedicated panel with fare, real history and ope
   const fare = sections.find(section => /Rental fare/.test(labels(section)));
   const input = collect(fare, node => node.type === "TextInput")[0];
   assert.equal(input.props.value, "20");
+  assert.match(labels(fare), /Applies to new bike and scooter offers/);
+  assert.doesNotMatch(labels(fare), /rentals are free/i);
   assert.match(labels(fare), /¢/);
   input.props.onChange({target: {value: "0"}});
   assert.equal(selectedFare, "0");
@@ -320,8 +352,8 @@ test("City Bikes toolbar opens a dedicated panel with fare, real history and ope
   const station = collect(accordion, node => node.type === "Button" && labels(node).includes("Market Square"))[0];
   station.props.onSelect();
   assert.deepEqual(calls.splice(0), [
-    ["selectedInfo", "selectEntity", {index: 2, version: 4}],
-    ["camera", "focusEntity", {index: 2, version: 4}]
+    ["CityBikes", "setPanelVisible", false],
+    ["selectedInfo", "selectEntity", {index: 2, version: 4}]
   ]);
   bindings.fleetStatus = {...bindings.fleetStatus, emptyStations: []};
   const noEmptyFleet = collect(render(), node => typeof node.type === "function")

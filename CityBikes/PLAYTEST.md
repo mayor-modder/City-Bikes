@@ -8,7 +8,7 @@ Use this city to compare the same trips with and without City Bikes. Keep regula
 
 ### Build the baseline once
 
-1. Record the active playset and game version. Create an empty playset, restart and verify that no code mods or custom assets loaded. Use a base game map with no DLC requirements. Turn on Unlock All and leave Unlimited Money off so fares count.
+1. Record the active playset and game version. Create an empty playset, restart and verify that no code mods or custom assets loaded. Use a base game map with no DLC requirements. Turn on Unlock All.
 2. Build housing, shops, a school and workplaces on opposite sides of a river or arterial. Connect them with a walking and cycling route and a bus line. Leave space for a small station by the shops and a large hub near the bus stop. Give both sites local street access. Add a vanilla bike rack at the far end of the route.
 3. Let the city grow until residents make regular trips between the two areas. Check that buses, pedestrians and private bikes are moving. Fix disconnected paths or blocked streets before testing.
 4. Pause before the morning commute. Save as **Bike QA Base** and keep it free of City Bikes buildings. Record the map, population and time. Use Load Game to make a separate **Bike QA Run** copy for each trial.
@@ -28,7 +28,7 @@ Pick the checks that cover your change.
 - **New station.** Place a station and inspect **Vehicles available**. A new station has shared stock even if the outdoor racks are empty. Reload the save and confirm the station keeps its fleet.
 - **Rental.** Watch an actual pickup. Check the rider, fare and vehicle through an intermediate stop. The fare should be charged once. Check that the vehicle becomes available again after the journey ends and it parks.
 - **Delivery.** Use **Fleet status → Follow a delivery vehicle** to cycle through active vans and trucks. Check that a lone truck is selectable. Each selection should start directly overhead, keep the map heading and allow manual rotation and zoom. Check the manifest at pickup and delivery. If space runs out, the remainder stays aboard. Save and reload with cargo and check that the same load survives.
-- **Budget.** Compare a free ride and a paid ride with Unlimited Money off. Check rental income, fleet upkeep and station upkeep against the city budget. Station upkeep should be counted once.
+- **Budget.** Compare free and paid rides with Unlimited Money both on and off. Check that the fare affects route choice and that households pay once at pickup. With Unlimited Money on, use receipts instead of the displayed treasury balance. Check rental income, fleet upkeep and station upkeep against the city budget. Station upkeep should be counted once.
 - **Appearance.** Follow the [branding checks](BRANDING.md#in-game-verification) in motion and while paused.
 
 ## Settings

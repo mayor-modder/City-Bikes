@@ -10,7 +10,7 @@ import zlib
 PROJECT = Path(__file__).resolve().parents[1] / "CityBikes"
 ART = PROJECT / "Assets" / "Branding"
 LANGUAGES = {
-    "en-US", "de-DE", "es-ES", "fr-FR", "it-IT", "ja-JP", "ko-KR", "nl-NL", "pl-PL",
+    "en-US", "da-DK", "sv-SE", "de-DE", "es-ES", "fr-FR", "it-IT", "ja-JP", "ko-KR", "nl-NL", "pl-PL",
     "pt-BR", "ru-RU", "zh-HANS", "zh-HANT",
 }
 
@@ -47,7 +47,7 @@ class StationSignTests(unittest.TestCase):
         for locale, file in files.items():
             with self.subTest(locale=locale):
                 lines = spec[locale]["lines"]
-                self.assertEqual(len(lines), 2)
+                self.assertEqual(len(lines), 1 if locale == "da-DK" else 2)
                 self.assertTrue(all(line.strip() for line in lines))
                 width, height, color = self.png(file)
                 self.assertEqual((width, color), (poster_width, 6))
@@ -63,7 +63,7 @@ class StationSignTests(unittest.TestCase):
         self.assertEqual(len({f.read_bytes() for f in files.values()}), len(files))
         for locale, file in files.items():
             with self.subTest(locale=locale):
-                self.assertEqual(self.png(file), (526, 200, 6))
+                self.assertEqual(self.png(file), (1300, 400, 6))
 
     def test_type_lives_inside_main_assembly(self):
         project = ET.parse(PROJECT / "CityBikes.csproj")

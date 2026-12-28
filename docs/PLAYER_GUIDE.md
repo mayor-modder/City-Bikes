@@ -17,15 +17,22 @@ Riders can keep the same vehicle through stops at school, work or shops. Once th
 
 ### Why are the outdoor racks empty?
 
-Stations store the shared fleet indoors. The outdoor racks are public parking. Check **Vehicles available** to see how many bikes and scooters people can borrow at that station.
+Stations store the shared fleet indoors. The outdoor racks are public parking. Select a station to see:
+
+- **Vehicles available** — bikes and scooters you can borrow here now.
+- **Vehicles on the way** — bikes and scooters loaded for delivery to this station.
+- **Rentals in the last 24 hours** — trips that started here. In older cities, counting starts when you first load the city after updating.
 
 ## Stations and deliveries
 
 **Fleet status** shows all shared vehicles in the city. **Rented** includes reservations and riders finishing their return. **Available** includes vehicles in transit between stations, so the number can exceed the sum shown at individual stations.
 
-- Expand the empty-station count and select a station to visit it.
+City Bikes opens inspectors without moving the camera.
+
+- On a rented bike or scooter, click **Renter** or **Home station** to inspect the rider or station.
+- Expand the empty-station count and select a station to check its stock and incoming deliveries.
 - Select **Follow a delivery vehicle** to watch a van or truck. Select it again to follow the next vehicle.
-- Select a van or truck on the map to see its cargo and destination.
+- Select a van or truck to see its cargo. Click the destination to inspect the station.
 
 ### When will an empty station get more bikes?
 
@@ -45,7 +52,7 @@ If there’s nowhere safe to stop at the pickup point for 24 consecutive in-game
 
 ## Fares and the city budget
 
-Set **Rental fare** in the City Bikes dashboard and select **Apply fare**. The default is 2 per ride. Set it to 0 for free rides. Unlimited Money also makes rides free.
+Set **Rental fare** in the City Bikes dashboard and select **Apply fare**. The default is 2 per ride. Set it to 0 for free rides. The fare still applies with Unlimited Money turned on.
 
 The fare affects new offers. Riders weigh the price against other ways to travel. Their household pays once at pickup, even if the rider makes several stops.
 
@@ -67,7 +74,7 @@ When the panel says cleanup is complete, **save under a new name**. Exit the gam
 
 ### Where can I get help?
 
-- [Suggest a translation](https://crowdin.com/project/city-bikes). City Bikes follows the game’s language and works offline. For Dutch, enable **Dutch Localization**.
+- [Suggest a translation](https://crowdin.com/project/city-bikes). City Bikes follows the game’s language and works offline. For Danish, Dutch or Swedish, enable the corresponding language mod and select the language in the game settings.
 - [Report a problem on GitHub](https://github.com/mayor-modder/City-Bikes/issues/new?template=city-bikes.yml). Include the game and mod versions, the station type and what happened.
 
 **Issues are public.** Remove names, email addresses and personal paths from screenshots and logs. If you enable **Record support diagnostics** under **Advanced settings**, turn it off after reproducing the issue. It writes local files under `ModsSettings/BikesharePrototype` in the game’s user data folder.

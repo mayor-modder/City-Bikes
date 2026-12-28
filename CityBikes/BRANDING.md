@@ -18,13 +18,17 @@ All vans share one wrap mesh, one material and one 2048 × 2048 embedded print f
 
 The van uses the same languages and English fallback as the station signs. After a language change, the next branding refresh updates the existing vans, even while paused. Only the active language needs a texture. The alternate three-logo vans share one separate lettering mesh.
 
-The hood and rear doors are navy. The roof bicycle is upright when the cab faces right. Each transparent sheet in `Assets/Branding/VanType` measures 526 × 200 pixels. Both sides share the stacked name. The smaller name fits below the left rear window.
+The hood and rear doors are navy. The roof bicycle is upright when the cab faces right. Each language has one transparent 1300 × 400 sheet in `Assets/Branding/VanType`. Match letter height across languages and let names vary in width. On the driver’s side, start the lettering 96 pixels past the cab window. On the passenger side, align it with the skyline. Leave 24 pixels between the truck lettering and the sun on both sides.
 
 | Text | Sheet origin | Width × height | Wrap origin |
 | --- | --- | --- | --- |
-| Driver | 0, 0 | 336 × 200 | 615, 91 |
-| Passenger | 0, 0 | 336 × 200 | 565, 760 |
-| Left rear door | 336, 0 | 190 × 134 | 106, 1709 |
+| Fallback logo | 0, 0 | 336 × 200 | Separate mesh |
+| Van driver | 0, 200 | 490 × 200 | 648, 83 |
+| Van passenger | 490, 200 | 448 × 200 | 590, 752 |
+| Van rear | 336, 0 | 260 × 143 | 59, 1700 |
+| Truck driver, right aligned | 976, 0 | 317 × 200 | 36, 36 |
+| Truck passenger, left aligned | 938, 200 | 317 × 200 | 1175, 364 |
+| Truck rear | 596, 0 | 380 × 200 | 1090, 1540 |
 
 The wrap uses a fully opaque RGB print with HDRP's transparent pass and depth writes. This draws the vinyl after projected pavement, while keeping the headlights, other vehicles and nearby objects in front when appropriate. The wrap renderer uses the vehicle decal layer and preserves the light layers.
 

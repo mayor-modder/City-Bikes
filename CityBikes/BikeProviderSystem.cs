@@ -101,7 +101,7 @@ public partial class BikeshareProbeSystem
         if (_lastStationRefresh == 0 || frame - _lastStationRefresh >= 1024)
         { RefreshStations(frame); _lastStationRefresh = frame; }
         _offerBudget.Reset(); _providerOfferBudgetLimited=false; _providerOfferMilliseconds=0;
-        var fare = EffectiveFare();
+        var fare = _economy.Fare;
         if (Removal == RemovalPhase.Idle && _journal.Configuration.providerEnabled && CanStartFareRoute(fare))
         {
             RebuildPickupGrid();

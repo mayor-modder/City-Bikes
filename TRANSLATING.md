@@ -1,6 +1,6 @@
 # City Bikes translations
 
-City Bikes supports the 12 base game languages and Dutch through **Dutch Localization**. The initial translations from English were AI-generated. You can suggest corrections even when Crowdin shows **100% translated**.
+City Bikes supports the 12 base game languages plus Danish, Dutch and Swedish through language mods. The initial translations from English were AI-generated. You can suggest corrections even when Crowdin shows **100% translated**.
 
 ## Suggest a correction
 

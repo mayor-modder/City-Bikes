@@ -7,6 +7,16 @@ internal static class BikeshareRentalHistoryTests
     {
         const long day = 262144;
         const long hour = (day + 23) / 24;
+        var station = new StationRentalHistory();
+        check(station.Total(42) == 0, "No inferred pickups for legacy stations");
+        station.Record(42);
+        station.Record(42);
+        station.Record(65);
+        check(station.Total(65) == 3 && station.Total(66) == 1, "Station totals expire after 24 hourly buckets");
+        var restoredStation = new StationRentalHistory();
+        foreach (var bucket in station.Snapshot(65)) restoredStation.Restore(bucket.Hour, bucket.Count);
+        restoredStation.Record(66);
+        check(restoredStation.Total(66) == 2 && restoredStation.Total(90) == 0, "Restored slots roll over and expire without new pickups");
         var history = new BikeshareRentalHistory();
         var view = history.Read();
         check(!view.Started && view.Hourly.Length == 0, "New or legacy saves have no invented rental history");

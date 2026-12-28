@@ -1,5 +1,25 @@
 # City Bikes changelog
 
+## 1.3.0
+
+### Station activity
+
+Select a station to see how many bikes and scooters are on the way and how many rentals started there in the last 24 hours. In existing cities, each station starts counting rentals when you first load the city after updating.
+
+### Keep following a ride
+
+Select a rented bike or scooter to inspect its rider or home station. From a van or truck, you can inspect its destination. The camera stays with the vehicle you’re following.
+
+Choosing an empty station from the dashboard now closes the dashboard and opens the station’s details without moving the camera.
+
+### Fares with Unlimited Money
+
+City Bikes now uses your fare even when Unlimited Money is on. If you want rides to stay free, set the fare to ₡0.
+
+### Danish and Swedish
+
+City Bikes now follows the game’s language when you play in Danish or Swedish. Station signs, vans and trucks use the local name too. We also adjusted the lettering on delivery vehicles in all 15 languages.
+
 ## 1.2.0
 
 ### Removing City Bikes from a save
