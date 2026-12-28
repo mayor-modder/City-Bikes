@@ -10,7 +10,7 @@ Build a bike and scooter share network for your city. Place one of six City Bike
 
 Each station starts with a finite fleet. Place it near a connected local street so a van can reach it. Collection runs overnight with daytime relief for shortages. The service retires stranded cargo after a full in-game day without a safe pickup.
 
-City Bikes follows the game’s language, including Dutch with DutchLocale. Suggest improvements on Crowdin at https://crowdin.com/project/city-bikes.
+City Bikes follows the game’s language, including Dutch with Dutch Localization. Suggest improvements on Crowdin at https://crowdin.com/project/city-bikes.
 
 Before disabling City Bikes, back up your city and choose Options → City Bikes → Prepare for uninstall. Follow the instructions in the City Bikes panel. Player guide: https://getcity.bike/
   </LongDescription>
@@ -29,6 +29,6 @@ Open **Advanced settings** to adjust lending and deliveries. **Reset to defaults
 
 ## Dutch support
 
-If you play in Dutch with DutchLocale, City Bikes now speaks Dutch too, including the station signs and delivery vehicles.</ChangeLog>
+If you play in Dutch with Dutch Localization, City Bikes now speaks Dutch too, including the station signs and delivery vehicles.</ChangeLog>
   <ExternalLink Type="github" Url="https://github.com/mayor-modder/City-Bikes" />
 </Publish>

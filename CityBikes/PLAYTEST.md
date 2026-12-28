@@ -2,6 +2,25 @@
 
 [Build the mod](../README.md#build-and-test) and install it with Cities II closed. Enable only one copy of City Bikes. Give the test city a separate save name and load that exact copy. Record the build, game version and simulation interval.
 
+## Vanilla test city
+
+Use this city to compare the same trips with and without City Bikes. Keep regular gameplay saves and playsets separate.
+
+### Build the baseline once
+
+1. Record the active playset and game version. Create an empty playset, restart and verify that no code mods or custom assets loaded. Use a base game map with no DLC requirements. Turn on Unlock All and leave Unlimited Money off so fares count.
+2. Build housing, shops, a school and workplaces on opposite sides of a river or arterial. Connect them with a walking and cycling route and a bus line. Leave space for a small station by the shops and a large hub near the bus stop. Give both sites local street access. Add a vanilla bike rack at the far end of the route.
+3. Let the city grow until residents make regular trips between the two areas. Check that buses, pedestrians and private bikes are moving. Fix disconnected paths or blocked streets before testing.
+4. Pause before the morning commute. Save as **Bike QA Base** and keep it free of City Bikes buildings. Record the map, population and time. Use Load Game to make a separate **Bike QA Run** copy for each trial.
+
+### Compare two runs
+
+- **Control.** With the empty playset, run the copy for two in-game hours. Record the time and action for any crash or simulation stall. Check that the copy saves and reloads.
+- **City Bikes only.** Duplicate the empty playset and enable exactly one copy of City Bikes. Restart and verify the version. Start from a fresh copy of the same baseline, place the two stations and repeat the same interval at the same speed. Check pickups, returns and fare income. Record starting and ending stock. If no trip finishes, mark returns untested.
+- **Delivery and removal.** Save the populated network separately as **Bike QA Network**. Use copies for the delivery and uninstall checks below. A quiet station with no delivery request cannot verify dispatch. For the cleaned save, restart with the empty playset.
+- **If a crash occurs**, keep the logs before restarting. Repeat the same action from a fresh copy with the same playset. Compare the control before attributing the crash to City Bikes. Record any step that only exists with the mod enabled.
+- **Finish.** Restore the original playset and diagnostic preferences. Keep the base and network saves separate. Recheck the baseline after a game update.
+
 ## What to check
 
 Pick the checks that cover your change.

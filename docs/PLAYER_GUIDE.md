@@ -2,9 +2,8 @@
 
 ## Getting started
 
-1. **Save a backup.** Before enabling City Bikes, save a separate copy of your city. Keep it in case you want to undo your changes.
-2. **Place your first station.** Open **Roads → Parking Spaces** (the P tab) and choose one of six City Bikes stations. Make sure delivery vans can reach it from a local street.
-3. **Open City Bikes.** Select the station to check **Vehicles available**. Let the simulation run, then select the bicycle icon in the upper-left toolbar. The **Rentals** chart counts pickups, including free rides.
+1. **Place your first station.** Open **Roads → Parking Spaces** (the P tab) and choose one of six City Bikes stations. Make sure delivery vans can reach it from a local street.
+2. **Open City Bikes.** Select the station to check **Vehicles available**. Let the simulation run, then select the bicycle icon in the upper-left toolbar. The **Rentals** chart counts pickups, including free rides.
 
 ## Borrowing and returning
 
@@ -68,7 +67,7 @@ When the panel says cleanup is complete, **save under a new name**. Exit the gam
 
 ### Where can I get help?
 
-- [Suggest a translation](https://crowdin.com/project/city-bikes). City Bikes follows the game’s language and works offline.
+- [Suggest a translation](https://crowdin.com/project/city-bikes). City Bikes follows the game’s language and works offline. For Dutch, enable **Dutch Localization**.
 - [Report a problem on GitHub](https://github.com/mayor-modder/City-Bikes/issues/new?template=city-bikes.yml). Include the game and mod versions, the station type and what happened.
 
 **Issues are public.** Remove names, email addresses and personal paths from screenshots and logs. If you enable **Record support diagnostics** under **Advanced settings**, turn it off after reproducing the issue. It writes local files under `ModsSettings/BikesharePrototype` in the game’s user data folder.
