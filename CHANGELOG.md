@@ -8,7 +8,7 @@ Select a station to see how many bikes and scooters are on the way and how many 
 
 ### Keep following a ride
 
-Select a rented bike or scooter to inspect its rider or home station. From a van or truck, you can inspect its destination. The camera stays with the vehicle you’re following.
+Select a rented bike or scooter to inspect its rider or home station. From a van or truck, you can inspect its destination.
 
 Choosing an empty station from the dashboard now closes the dashboard and opens the station’s details without moving the camera.
 
@@ -18,7 +18,7 @@ City Bikes now uses your fare even when Unlimited Money is on. If you want rides
 
 ### Danish and Swedish
 
-City Bikes now follows the game’s language when you play in Danish or Swedish. Station signs, vans and trucks use the local name too. We also adjusted the lettering on delivery vehicles in all 15 languages.
+City Bikes now follows the game’s language when you play in Danish or Swedish. Station signs, vans and trucks use the local name too. The lettering on delivery vehicles has been adjusted in all 15 languages.
 
 ## 1.2.0
 
