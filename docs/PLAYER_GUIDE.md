@@ -27,8 +27,6 @@ Stations store the shared fleet indoors. The outdoor racks are public parking. S
 
 **Fleet status** shows all shared vehicles in the city. **Rented** includes reservations and riders finishing their return. **Available** includes vehicles in transit between stations, so the number can exceed the sum shown at individual stations.
 
-City Bikes opens inspectors without moving the camera.
-
 - On a rented bike or scooter, click **Renter** or **Home station** to inspect the rider or station.
 - Expand the empty-station count and select a station to check its stock and incoming deliveries.
 - Select **Follow a delivery vehicle** to watch a van or truck. Select it again to follow the next vehicle.
@@ -52,7 +50,7 @@ If there’s nowhere safe to stop at the pickup point for 24 consecutive in-game
 
 ## Fares and the city budget
 
-Set **Rental fare** in the City Bikes dashboard and select **Apply fare**. The default is 2 per ride. Set it to 0 for free rides. The fare still applies with Unlimited Money turned on.
+Set **Rental fare** in the City Bikes dashboard and select **Apply fare**. The default is 2 per ride. Set it to 0 for free rides.
 
 The fare affects new offers. Riders weigh the price against other ways to travel. Their household pays once at pickup, even if the rider makes several stops.
 
@@ -62,7 +60,7 @@ The charts show hourly pickups and income. The 24-hour and seven-day totals incl
 
 **Operating budget** compares rental income with station and fleet upkeep. The city pays 2 per shared vehicle per in-game month. Construction costs are separate. The break-even fare estimates what each ride would have had to cost to cover last month’s expenses.
 
-In the city budget, look for City Bikes under **Service Fees** for income and **Service Upkeeps** for expenses. The station figure estimates what your stations cost to maintain. It’s already included in city spending.
+In the city budget, look for City Bikes under **Service Fees** for income and **Service Upkeeps** for expenses. The station figure estimates what your stations cost to maintain.
 
 ## Help
 
