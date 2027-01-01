@@ -94,6 +94,9 @@ public partial class BikeshareProbeSystem : GameSystemBase
             ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
         _garages = GetEntityQuery(ComponentType.ReadOnly<GarageLane>(), ComponentType.ReadOnly<ConnectionLane>(),
             ComponentType.ReadOnly<Curve>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
+        _sidewalkStations = GetEntityQuery(ComponentType.ReadOnly<Game.Objects.NetObject>(), ComponentType.ReadOnly<Game.Net.SubLane>(),
+            ComponentType.ReadOnly<PrefabRef>(),
+            ComponentType.ReadOnly<Transform>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
         _parkingParameters = GetEntityQuery(ComponentType.ReadOnly<ParkingParametersData>());
         _journal = new ProbeJournal();
         InitializeProviderQuery();
@@ -544,10 +547,11 @@ public partial class BikeshareProbeSystem : GameSystemBase
             }
         }
     }
-    private Entity CreateBicycle(Entity citizen, Entity lane, uint frame, Action<Entity>? onAllocated = null)
+    private Entity CreateBicycle(Entity citizen, Entity lane, uint frame, Action<Entity>? onAllocated = null,
+        int dockSlot = -1, float dockPosition = .5f)
     {
         var random = new Unity.Mathematics.Random(math.max(1u, frame ^ (uint)citizen.Index));
-        var prefab=SharedRentalPrefab(random.NextBool());
+        var prefab=SharedRentalPrefab(dockSlot < 0 ? random.NextBool() : SidewalkLayout.Scooter(dockSlot));
         if(!Live(prefab))throw new InvalidOperationException("Requested native rental model is unavailable; shared rentals will not substitute another model.");
         // Same stopped archetype and fields used by native PersonalCarSelectData.CreateVehicle.
         var archetype = EntityManager.GetComponentData<MovingObjectData>(prefab).m_StoppedArchetype;
@@ -558,10 +562,11 @@ public partial class BikeshareProbeSystem : GameSystemBase
         if (_case != null) _case.Bike = bicycle; // Preserve the entity identity in exception evidence.
         EntityManager.SetComponentData(bicycle, new PrefabRef(prefab));
         NameSharedRental(bicycle);
-        EntityManager.SetComponentData(bicycle, VehicleUtils.CalculateTransform(EntityManager.GetComponentData<Curve>(lane), 0.5f));
+        float t = dockPosition;
+        EntityManager.SetComponentData(bicycle, VehicleUtils.CalculateTransform(EntityManager.GetComponentData<Curve>(lane), t));
         EntityManager.SetComponentData(bicycle, new PersonalCar(citizen, 0));
         EntityManager.SetComponentData(bicycle, new PseudoRandomSeed(ref random));
-        EntityManager.SetComponentData(bicycle, new ParkedCar(lane, 0.5f));
+        EntityManager.SetComponentData(bicycle, new ParkedCar(lane, t));
         if (!EntityManager.HasComponent<Unspawned>(bicycle)) EntityManager.AddComponent<Unspawned>(bicycle);
         if (!EntityManager.HasComponent<PathfindUpdated>(lane)) EntityManager.AddComponent<PathfindUpdated>(lane);
         return bicycle;

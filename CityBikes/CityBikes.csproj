@@ -4,7 +4,7 @@
     <TargetFramework>net472</TargetFramework>
     <Nullable>enable</Nullable>
     <Configurations>Debug;Release</Configurations>
-    <Version>1.3.0</Version>
+    <Version>1.4.0</Version>
     <AssemblyName>BikesharePrototype</AssemblyName>
     <RootNamespace>Bikeshareprototype</RootNamespace>
     <AssemblyTitle>City Bikes</AssemblyTitle>
@@ -46,6 +46,7 @@
     <Reference Include="Colossal.Logging">
       <Private>false</Private>
     </Reference>
+    <Reference Include="Colossal.AssetPipeline"><Private>false</Private></Reference>
     <Reference Include="Colossal.IO.AssetDatabase">
       <Private>false</Private>
     </Reference>

@@ -49,6 +49,9 @@ internal sealed class ServiceStateSnapshot
 internal sealed class ServiceStationSnapshot
 {
     public string account="", building="", prefab="";
+    public string dockLane="";
+    public string[] dockVehicles=Array.Empty<string>();
+    public int untrackedDockVehicles;
     public int capacity, fleet, stored, offered, dockOffers, rented, returned, held, cargo, cleanup, inbound;
     public int availableHere;
     public bool ready, road, legacy,hasGarage;
@@ -105,6 +108,9 @@ public partial class BikeshareProbeSystem
         try
         {
             var inventories=_stations.Values.Select(s=>s.Inventory).ToArray();
+            var sharedBikes = _hasSidewalkDocks
+                ? new System.Collections.Generic.HashSet<Entity>(_providerLeases.Values.Select(l => l.Bike))
+                : null;
             var state=new ServiceStateSnapshot
             {
                 returnScan="optimized",
@@ -135,9 +141,12 @@ public partial class BikeshareProbeSystem
                     var laneCount=0;var nativeCapacity=0;var nativeParked=0;var fee=0;
                     if(Live(s.Building))VehicleUtils.GetParkingData(this,s.Building,ref laneCount,ref nativeCapacity,ref nativeParked,ref fee);
                     var parking=StationParking(s.Building);
+                    var dock=s.Sidewalk!=null && s.Pickups.Count==1 ? s.Pickups[0].Lane : Entity.Null;
+                    var parkedAtDock = DockOccupants(dock, sharedBikes, out int untracked);
                     var position=Live(s.Building)&&EntityManager.HasComponent<Transform>(s.Building)?Position(s.Building):default;
                     return new ServiceStationSnapshot
                     {
+                    dockLane=ProbeJournal.Key(dock),dockVehicles=parkedAtDock,untrackedDockVehicles=untracked,
                     indoorCapacity=parking.IndoorCapacity,indoorParked=parking.IndoorParked,publicCapacity=parking.PublicCapacity,publicParked=parking.PublicParked,
                     protectedGarages=s.Pickups.Count(p=>p.Garage&&_garageProtected.Contains(p.Lane)),
                     hasGarage=s.Pickups.Any(p=>p.Garage),nativeCapacity=nativeCapacity,nativeParked=nativeParked,

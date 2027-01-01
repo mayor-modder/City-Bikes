@@ -181,6 +181,17 @@ internal sealed class ProviderInventory
         RefreshStateCounts();
         return _stateCounts[state];
     }
+    // A vehicle physically occupying a dock is available in place. It has
+    // neither a borrower nor a second, abstract copy in stored stock.
+    internal bool TryDockStored(out string token)
+    {
+        token = "";
+        if (Stored <= 0) return false;
+        token = Guid.NewGuid().ToString("N");
+        _entries.Add(token, new Entry { State = 3 });
+        LedgerRevision++;
+        return true;
+    }
     public bool TryReserve(string customer, out string token)
     {
         token = "";

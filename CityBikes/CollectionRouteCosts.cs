@@ -128,16 +128,16 @@ public partial class DistributionVanSystem
             anchor = new CollectionAnchor { Key = keyAtStop, Target = target, Position = position };
             return true;
         }
-        if(!EntityManager.HasComponent<Game.Vehicles.ParkedCar>(target) && !EntityManager.HasComponent<Game.Buildings.Building>(target))
+        if(!EntityManager.HasComponent<Game.Vehicles.ParkedCar>(target) && !IsDeliveryStation(target))
         {var entityKey="entity:"+ProbeJournal.Key(target);entityKey+=":"+(int)math.floor(position.x/8)+":"+(int)math.floor(position.z/8);anchor=new CollectionAnchor{Key=entityKey,Target=target,Position=position};return true;}
-        var isStation = EntityManager.HasComponent<Game.Buildings.Building>(target);
+        var isStation = IsDeliveryStation(target);
         if(!isStation&&_bikeAnchors.TryGetValue(target,out var cached)&&math.distancesq(position,cached.Position)<0.01f&&ValidCollectionAnchor(cached.Anchor))
         {anchor=cached.Anchor;return true;}
         LoadingStop stop;
         if (isStation ? !PlannedStationStop(target, out stop) : !TryLoadingStop(target, out stop)) return false;
         // Same legal lane and an 8m spatial cell ensures one stop is within the
         // existing 15m loading tolerance of every bike grouped here.
-        var key=(EntityManager.HasComponent<Game.Buildings.Building>(target)?"station:"+ProbeJournal.Key(target)+":":"")+ProbeJournal.Key(stop.Lane)+":"+(int)math.floor(stop.Position.x/8)+":"+(int)math.floor(stop.Position.z/8);
+        var key=(isStation?"station:"+ProbeJournal.Key(target)+":":"")+ProbeJournal.Key(stop.Lane)+":"+(int)math.floor(stop.Position.x/8)+":"+(int)math.floor(stop.Position.z/8);
         if(!_collectionAnchors.TryGetValue(key,out anchor!)||!ValidCollectionAnchor(anchor))
         {
             if(anchor!=null)InvalidateCollectionAnchor(anchor);

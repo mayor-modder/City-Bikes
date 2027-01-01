@@ -2,7 +2,7 @@
   <DisplayName Value="City Bikes" />
   <ShortDescription Value="Start a public bike share in your city." />
   <LongDescription>
-Build a bike and scooter share network for your city. Place one of six City Bikes stations near footpaths and bicycle routes, then open the bicycle icon in the upper-left toolbar.
+Build a bike and scooter share network for your city. Place a sidewalk station, storage building or hub under Roads → Parking Spaces, then open the bicycle icon in the upper-left toolbar.
 
 - Set a citywide fare or offer free rides. Citizens compare the fare with other ways to make their trip.
 - Check rentals, revenue and operating costs. Select an empty station to see how many vehicles are on the way.
@@ -17,24 +17,10 @@ Before disabling City Bikes, back up your city and choose Options → City Bikes
   <Thumbnail Value="Properties/Thumbnail.png" />
   <Tag Value="PublicTransport" />
   <Tag Value="UITransportation" />
-  <ModVersion Value="1.3.0" />
+  <ModVersion Value="1.4.0" />
   <GameVersion Value="1.7.0f1" />
-  <ChangeLog>## Station activity
+  <ChangeLog>## Sidewalk stations
 
-Select a station to see how many bikes and scooters are on the way and how many rentals started there in the last 24 hours. In existing cities, each station starts counting rentals when you first load the city after updating.
-
-## Keep following a ride
-
-Select a rented bike or scooter to inspect its rider or home station. From a van or truck, you can inspect its destination.
-
-Choosing an empty station from the dashboard now closes the dashboard and opens the station’s details without moving the camera.
-
-## Fares with Unlimited Money
-
-City Bikes now uses your fare even when Unlimited Money is on. If you want rides to stay free, set the fare to ₡0.
-
-## Danish and Swedish
-
-City Bikes now follows the game’s language when you play in Danish or Swedish. Station signs, vans and trucks use the local name too. The lettering on delivery vehicles has been adjusted in all 15 languages.</ChangeLog>
+Open **Roads → Parking Spaces** and choose a sidewalk station with 5, 15 or 30 spaces. Place it along the curb without taking up a building lot. The docks follow the slope and curve of the street, and built-in lights illuminate the station at night.</ChangeLog>
   <ExternalLink Type="github" Url="https://github.com/mayor-modder/City-Bikes" />
 </Publish>

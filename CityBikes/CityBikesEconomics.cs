@@ -101,7 +101,7 @@ public partial class BikeshareProbeSystem
     }
 
     private bool IsOperatingStation(Entity building) =>
-        Live(building) && EntityManager.HasComponent<Building>(building) &&
+        Live(building) && (EntityManager.HasComponent<Building>(building) || IsSidewalk(building)) &&
         !EntityManager.HasComponent<Destroyed>(building) && !EntityManager.HasComponent<Abandoned>(building);
 
     private bool CanQuoteFare(Entity household, int fare) =>

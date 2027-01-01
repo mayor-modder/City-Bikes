@@ -66,6 +66,8 @@
   "station.BicycleParkingHall03": "City Bikes - 地下自行車轉運站",
   "station.StorageDescription": "提供自行車和滑板車租借服務的社區站點。",
   "station.HubDescription": "可容納大量自行車和滑板車的租借站點。",
+  "station.Sidewalk": "City Bikes - 人行道租借站",
+  "station.SidewalkDescription": "設在人行道上的自行車和滑板車租借站。",
   "station.Capacity": "可容納 {capacity} 輛車",
   "van.NAME": "City Bikes 調度車",
   "van.DESCRIPTION": "負責收送共享自行車與電動滑板車的 City Bikes 車輛。",

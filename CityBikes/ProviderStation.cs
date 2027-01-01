@@ -8,6 +8,7 @@ internal sealed class ProviderStation
 {
     public Entity Building;
     public string Prefab = "";
+    public SidewalkLayout? Sidewalk => SidewalkLayout.Find(Prefab);
     public ProviderFleetBook.Fleet Fleet = null!;
     public readonly List<ProviderPickup> Pickups = new List<ProviderPickup>();
     public readonly StationRentalHistory Rentals = new StationRentalHistory();

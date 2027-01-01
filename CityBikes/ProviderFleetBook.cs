@@ -87,6 +87,14 @@ internal sealed class ProviderFleetBook
         }
         return fleet;
     }
+    public bool TryDockStored(Fleet fleet, out string token)
+    {
+        token = "";
+        if (!_fleets.TryGetValue(fleet.Source, out var owned) || owned != fleet ||
+            !fleet.Inventory.TryDockStored(out token)) return false;
+        _loans.Add(token, Tuple.Create(fleet, ""));
+        return true;
+    }
     public bool MarkIdle(Fleet fleet, string token)
     {
         if (!_loans.TryGetValue(token, out var loan) || loan.Item1 != fleet || !fleet.Inventory.MarkIdle(token)) return false;

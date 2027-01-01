@@ -15,6 +15,6 @@ Start with the [player guide](../docs/PLAYER_GUIDE.md) or [build instructions](.
 | Interface text | [Translation guide](../TRANSLATING.md), `Locales/` |
 | Signs and vehicles | [Branding](BRANDING.md), `CityBikesBrandingSystem.cs`, `CityBikesPaintSystem.cs`, `TruckContainerBranding.cs` |
 
-The six stations inherit native models and footprints. Keep their saved prefab IDs stable, especially `BikesharePrototype_UndergroundStation` for `BicycleParkingHall03`.
+The three sidewalk stations use custom docks and kiosks. The six storage buildings and hubs inherit native models and footprints. Keep their saved prefab IDs stable, especially `BikesharePrototype_UndergroundStation` for `BicycleParkingHall03`.
 
 Many service files define parts of `BikeshareProbeSystem`. Check `CityBikes.csproj` for files excluded from the build. Use the [playtest checklist](PLAYTEST.md) to verify changes in a separate save.

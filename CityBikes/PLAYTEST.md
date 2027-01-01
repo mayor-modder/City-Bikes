@@ -31,6 +31,18 @@ Pick the checks that cover your change.
 - **Budget.** Compare free and paid rides with Unlimited Money both on and off. Check that the fare affects route choice and that households pay once at pickup. With Unlimited Money on, use receipts instead of the displayed treasury balance. Check rental income, fleet upkeep and station upkeep against the city budget. Station upkeep should be counted once.
 - **Appearance.** Follow the [branding checks](BRANDING.md#in-game-verification) in motion and while paused.
 
+## Sidewalk stations
+
+1. Try all three sizes on level ground, a hill and a bend. Test both sides of the street. Check that the preview follows the curb and rejects rows that extend past a road segment or into a junction. Try placing a different size over the last dock of an existing row. The game should refuse the overlap and leave the original station intact.
+2. Let each station fill. Check that the 5, 15 and 30 spaces line up with parked vehicles. View the wheels and the bases of the docks from street level. The kiosk and lamp posts should stay upright. At night, pan and rotate along a powered row. Each lamp should keep lighting its stretch of sidewalk even when the centre of the station leaves the screen.
+3. Build another station on the same segment. Let the simulation run, then check that the original wheels still sit on the sidewalk. Repeat after changing the road grade or curvature.
+4. At night place the five-space station over a working streetlight. The mast should rise from the kiosk, with the upper light over the street and the lower light facing the docks. Check that the old light disappears, neighbouring lamps stay on and removing the station brings the original pole and light back.
+5. Leave a 30-space row near a junction. On the next block, leave a gap between two rows just large enough for five docks. Check that a five-space row and a standard bicycle shelter each fit there. A 15-space row should trigger an overlap warning. Place the five-space row and check that all three existing rows remain.
+6. Zoom out from street level to a few blocks away and back. Check for gaps in the dock row, missing kiosk signs up close or lamps that move as the level of detail changes.
+7. Place a row beside a painted surface. Look at both sides of the kiosk, then line up a lamp head with a road marking and with grass. The kiosk, docks and lamps should keep their paint. Only the sign facing the camera should be visible. Repeat after the lights switch on.
+8. Move the pointer on and off a dock and the kiosk sign. The outline should follow the kiosk and each dock, including on bends. Watch for blur or flicker on the signs, posts and lights. Click either face of the sign and the two end docks to check the inspector. Bare pavement past the kiosk should stay clear.
+9. Save and reload. Check the same stations for missing spaces, displaced vehicles, extra pools of light or a change in the fleet total.
+
 ## Settings
 
 1. Check that only **Advanced settings**, **Reset to defaults** and **Prepare for uninstall** appear initially. Reset and removal should be disabled at the main menu.
@@ -41,7 +53,7 @@ Pick the checks that cover your change.
 
 1. Load a disposable copy with active rentals, a loaded truck, an empty van and at least one private bike. Record the locations of a shared station and an ordinary bike garage.
 2. Open **Options → City Bikes → Prepare for uninstall** and cancel. Check that nothing changed. Reopen it and confirm removal. Close Options and resume the simulation. Check the City Bikes panel for progress. Check that dispatch and new offers stop. Verify that riders without a private bike can keep their active rental and continue their trip. If a rider leaves town while parked bikes are being cleared, check that cleanup finishes without reclaiming the bike.
-3. Check that private bikes, the ordinary garage and unrelated trips survive. Verify all six station types, idle shared vehicles, trucks, trailers and temporary loading points are gone. If cleanup stalls or reports a problem, keep the mod enabled and reload the backup.
+3. Check that private bikes, the ordinary garage and unrelated trips survive. Verify all nine station types, idle shared vehicles, trucks, trailers and temporary loading points are gone. If cleanup stalls or reports a problem, keep the mod enabled and reload the backup.
 4. Only after the completion message, save under another name and exit. Disable City Bikes and load the cleaned save. Run the simulation and check the former sites, traffic and logs for checkerboard objects, stranded vehicles and missing assets.
 5. Exit, re-enable City Bikes and reload the original test copy. Verify that removal does not restart and rentals still work.
 

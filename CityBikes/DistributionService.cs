@@ -109,7 +109,7 @@ public partial class BikeshareProbeSystem
     private ProviderStation? Account(string epoch) => _stations.Values.FirstOrDefault(s=>s.Fleet.Epoch==epoch);
     internal string DistributionSummary { get; private set; } = "Waiting for city";
     private bool Accessible(ProviderStation? station, string? visitingTour = null) => station!=null&&station.Ready&&Live(station.Building)&&
-        EntityManager.HasComponent<Game.Buildings.Building>(station.Building)&&
+        (EntityManager.HasComponent<Game.Buildings.Building>(station.Building)||IsSidewalk(station.Building))&&
         World.GetOrCreateSystemManaged<DistributionVanSystem>().StationHasLoadingStop(station.Building, visitingTour);
     private int ReceivingSlots(ProviderStation? station,string reservation="")
     {
@@ -328,11 +328,16 @@ public partial class BikeshareProbeSystem
         DistributionPolicy.DayReliefTrigger(IsUndergroundHub(station),
             _distribution.shortagePercent, _distribution.dayTargetPercent);
 
+    // On a sidewalk, inventory is parked in the open. A returned vehicle
+    // can belong to another fleet but still satisfies demand at this dock.
+    private int SupplyAt(ProviderStation station) =>
+        station.Sidewalk != null ? AvailableAt(station) : station.Inventory.Stored;
+
     private void UpdateReliefStations()
     {
         foreach (var station in _stations.Values)
         {
-            if (DistributionPolicy.ContinueRelief(station.Inventory.Stored, station.Inventory.Capacity,
+            if (DistributionPolicy.ContinueRelief(SupplyAt(station), station.Inventory.Capacity,
                 DayReliefTrigger(station), _distribution.dayTargetPercent, _reliefStations.Contains(station.Fleet.Epoch)))
                 _reliefStations.Add(station.Fleet.Epoch);
             else _reliefStations.Remove(station.Fleet.Epoch);
@@ -355,16 +360,16 @@ public partial class BikeshareProbeSystem
         var night=DistributionPolicy.IsNight(now.TimeOfDay.TotalHours,_distribution.nightStart,_distribution.nightEnd);
         var returnedAvailable=_providerLeases.Values.Any(l=>CollectiblePickup(l,transport,frame));
         bool Eligible(ProviderStation s) => emptyReceivers.Contains(s.Fleet.Epoch) == urgent && ReceivingSlots(s) > 0 &&
-            (urgent || (night ? returnedAvailable || s.Inventory.Stored + s.Inventory.Inbound <
+            (urgent || (night ? returnedAvailable || SupplyAt(s) + s.Inventory.Inbound <
                 DistributionPolicy.Target(s.Inventory.Capacity, true, _distribution.dayTargetPercent, _distribution.nightTargetPercent) :
                 _reliefStations.Contains(s.Fleet.Epoch)));
         DispatchCandidate? best=null;
         var pending=false;
         int Priority(ProviderStation station) => night ? DistributionPolicy.OrdinaryRefillPriority :
             DistributionPolicy.DayRefillPriority(IsUndergroundHub(station),
-                station.Inventory.Stored + station.Inventory.Inbound, station.Inventory.Capacity, DayReliefTrigger(station));
+                SupplyAt(station) + station.Inventory.Inbound, station.Inventory.Capacity, DayReliefTrigger(station));
         double Fill(ProviderStation station) =>
-            (double)(station.Inventory.Stored + station.Inventory.Inbound) / station.Inventory.Capacity;
+            (double)(SupplyAt(station) + station.Inventory.Inbound) / station.Inventory.Capacity;
 
         foreach (var epoch in sweep.Batch(() => _stations.Values.Where(Eligible)
             .OrderByDescending(s => urgent ? _refillHistory.EmptyFor(s.Fleet.Epoch, frame) : 0)
@@ -387,7 +392,7 @@ public partial class BikeshareProbeSystem
             var room = ReceivingSlots(destination);
             var waiting = _refillHistory.EmptyFor(epoch, frame);
             var lowForTruck = DistributionPolicy.LowForTruck(night, destination.Inventory.Inbound,
-                destination.Inventory.Stored, destination.Inventory.Capacity, DayReliefTrigger(destination));
+                SupplyAt(destination), destination.Inventory.Capacity, DayReliefTrigger(destination));
             int Budget(int directLoad, bool truck) => allowLongRefill
                 ? DistributionPolicy.RefillBudget(_distribution.tripBudgetMetres, directLoad, waiting, truck && lowForTruck)
                 : _distribution.tripBudgetMetres;
@@ -407,7 +412,7 @@ public partial class BikeshareProbeSystem
             foreach (var (source, direct) in DistributionPolicy.DispatchSources(sources, urgent ? DirectLoad : null, attempt))
             {
                 var vehicleCapacity = Capacity(source);
-                var deficit=Math.Max(0,DistributionPolicy.Target(destination.Inventory.Capacity,night,_distribution.dayTargetPercent,_distribution.nightTargetPercent)-destination.Inventory.Stored-destination.Inventory.Inbound);
+                var deficit=Math.Max(0,DistributionPolicy.Target(destination.Inventory.Capacity,night,_distribution.dayTargetPercent,_distribution.nightTargetPercent)-SupplyAt(destination)-destination.Inventory.Inbound);
                 var refillLimit = DistributionPolicy.RefillLoadLimit(IsUndergroundHub(destination), night, vehicleCapacity, urgent);
                 var needed=direct ? DirectLoad(source) : DistributionPolicy.PickupAllowance(night,returnedAvailable,room,deficit,refillLimit,urgent);
                 if(needed<1)continue;
@@ -508,7 +513,8 @@ public partial class BikeshareProbeSystem
         }
         return accessible;
     }
-    private bool CollectibleReturn(ProviderLease lease) => lease.ServiceState == 1 && IntactReturned(lease);
+    private bool CollectibleReturn(ProviderLease lease) => lease.ServiceState == 1 && IntactReturned(lease) &&
+        !IsDedicatedDock(EntityManager.GetComponentData<ParkedCar>(lease.Bike).m_Lane);
     private Entity PickupTarget(ProviderLease lease) => lease.StationStock ? lease.Provider : lease.NativeRecoveryPickup ? lease.Custodian : lease.Bike;
     private void TickTour(DistributionTour tour,DistributionVanSystem transport,uint frame)
     {

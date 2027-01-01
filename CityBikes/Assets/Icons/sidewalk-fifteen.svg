@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>City Bikes sidewalk station (15)</title>
+  <path d="M23 313 362 196l131 89-346 142z" fill="#a6bac2"/>
+  <path d="M23 313 147 406l346-132v18L147 431 23 332z" fill="#526975"/>
+  <g stroke="#061e3d" stroke-width="6" stroke-linejoin="round">
+    <path d="M47 123 134 98l25 12v200l-87 35-25-16z" fill="#06234c"/>
+    <path d="M72 138 159 110v200l-87 35z" fill="#00bfae"/>
+    <path d="M72 138 159 110v123l-87 31z" fill="#063361"/>
+    <path d="M83 293 128 276" stroke="#ffe32c" stroke-width="14"/>
+    <g transform="translate(285 277) scale(.9)" stroke="#061e3d" stroke-linejoin="round" stroke-width="5">
+      <path d="M-6 0v-187l-48-28v-10l59 31v69l47 25v11L5-112V0z" fill="#153c58"/>
+      <path d="M-62-232l26-9 29 16-27 11-28-10zM25-108l24-9 28 15-24 10-28-9z" fill="#ffe329"/>
+      <path d="M-62-232l26-9 29 16-27 10zM25-108l24-9 28 15-24 9z" fill="#09d4bf"/>
+    </g>
+    <g id="dock"><path d="M176 233 208 220l23 14v74l-33 13-22-15z" fill="#082746"/>
+      <path d="M176 233 208 220l23 14-33 14z" fill="#ffe329"/><path d="M198 248 231 234v21l-33 13z" fill="#09d4bf"/></g>
+    <use href="#dock" x="58" y="-20"/><use href="#dock" x="116" y="-40"/><use href="#dock" x="174" y="-60"/><use href="#dock" x="232" y="-80"/>
+  </g>
+  <g stroke="#fff" stroke-linecap="round" stroke-width="5" fill="none" transform="matrix(1 -.32 0 1 83 176)">
+    <circle cx="12" cy="48" r="11"/><circle cx="53" cy="48" r="11"/>
+    <path d="M12 48 22 29H45L32 48H12M32 48 18 22H28M53 48 43 19H37"/>
+  </g>
+  <rect x="278" y="343" width="174" height="110" rx="36" fill="#ffe329" stroke="#061e3d" stroke-width="9"/>
+  <path d="M328 380l20-15v65M416 365h-40l-2 27h20c34 0 27 46-19 36" fill="none" stroke="#061e3d" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

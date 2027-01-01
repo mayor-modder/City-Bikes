@@ -66,6 +66,8 @@
   "station.BicycleParkingHall03": "City Bikes - Centro subterráneo de bicicletas",
   "station.StorageDescription": "Una estación de barrio para alquilar bicicletas y patinetes.",
   "station.HubDescription": "Una estación de alquiler de bicicletas y patinetes de gran capacidad.",
+  "station.Sidewalk": "City Bikes - Estación en la acera",
+  "station.SidewalkDescription": "Una estación de alquiler de bicicletas y patinetes en la acera.",
   "station.Capacity": "Capacidad: {capacity} vehículos",
   "van.NAME": "Furgoneta de reparto de City Bikes",
   "van.DESCRIPTION": "Vehículo de City Bikes para recoger y repartir bicicletas y patinetes de alquiler.",

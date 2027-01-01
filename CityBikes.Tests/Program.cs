@@ -15,6 +15,8 @@ internal static class Program
         Check(DistributionPolicy.ReceivingSlots(30,60,30,0)==30,"Legacy capacity baseline");
         Check(DistributionPolicy.ReceivingSlots(30,60,30,0,30)==0,"Stored stock and physical parked bikes share the indoor limit");
         StationGarageRoutingTests.Run(Check);
+        SidewalkStockTests.Run(Check);
+        SidewalkProfileTests.Run(Check);
         IndoorReturnTests.Run(Check);
         StationSignPlacementTests.Run(Check);
         StationSignLanguageTests.Run(Check);

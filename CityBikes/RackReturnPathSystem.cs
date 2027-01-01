@@ -13,7 +13,7 @@ using Unity.Entities;
 using Unity.Jobs;
 namespace Bikeshareprototype;
 
-// Preserve native route choice/costs. Only remove the home-at-the-door bicycle endpoint.
+// Preserve native route choice and costs. Filter parking before the game consumes the queues.
 public sealed partial class RackReturnPathSystem : GameSystemBase
 {
     public override int GetUpdateInterval(SystemUpdatePhase phase)=>1;
@@ -61,9 +61,15 @@ public partial class BikeshareProbeSystem
         TickFareRouteComparisons();
     }
 
+    // Trips can be planned by the citizen inside a building and copied
+    // directly to the spawned resident, bypassing the actor's own queue.
+    private bool HandlesBicycleRequests(object producer) =>
+        producer is ResidentAISystem or PersonalCarAISystem ||
+        CanRouteDockReturns && producer is TripNeededSystem or LeisureSystem or ResourceBuyerSystem;
+
     private void RewriteRentalPathRequests()
     {
-        if(_providerLeases.Count==0||_rackQueueFailure)return;
+        if ((_providerLeases.Count == 0 && !_hasSidewalkDocks) || _rackQueueFailure) return;
         if(RentalQueues==null||RentalWriters==null)
         {
             _rackQueueFailure=true;_journal.Configuration.providerEnabled=false;
@@ -74,7 +80,7 @@ public partial class BikeshareProbeSystem
         foreach(var entry in active)
         {
             var producer=entry.GetType().GetField("m_System").GetValue(entry);
-            if(producer is ResidentAISystem||producer is PersonalCarAISystem){relevant=true;break;}
+            if(HandlesBicycleRequests(producer)){relevant=true;break;}
         }
         if(!relevant)return;
         // These are the same producer jobs the native consumer completes before draining.
@@ -82,7 +88,8 @@ public partial class BikeshareProbeSystem
         foreach(var entry in active)
         {
             var type=entry.GetType();var producer=type.GetField("m_System").GetValue(entry);
-            if(producer is not ResidentAISystem&&producer is not PersonalCarAISystem)continue;
+            if (!HandlesBicycleRequests(producer)) continue;
+            bool citizenPlan = producer is not ResidentAISystem && producer is not PersonalCarAISystem;
             var queue=(NativeQueue<SetupQueueItem>)type.GetField("m_Queue").GetValue(entry);
             if(queue.IsEmpty())continue;
             using var snapshot=queue.ToArray(Allocator.Temp);
@@ -93,8 +100,22 @@ public partial class BikeshareProbeSystem
                 var request=requests[i];
                 if (producer is ResidentAISystem && _fareRoutes.Count != 0)
                     SupersedeFareRoute(request.m_Owner);
-                if ((request.m_Parameters.m_Methods & PathMethod.BicycleParking) == 0 ||
-                    !TryResolveRentalPathOwner(request.m_Owner, out var lease)) continue;
+                if ((request.m_Parameters.m_Methods & PathMethod.BicycleParking) == 0) continue;
+                if (!TryResolveRentalPathOwner(request.m_Owner, out var lease))
+                {
+                    // Only an existing, matched shared rental may end on a
+                    // dedicated dock. Leave other modes and path costs intact.
+                    if (CanRouteDockReturns)
+                    {
+                        request.m_Parameters.m_VehicleTypes |= SidewalkRouting.PrivateBicycle;
+                        requests[i] = request;
+                        changed = true;
+                    }
+                    continue;
+                }
+                // A citizen plan only needs the dock filter. Fare comparisons
+                // and homeward adjustments run on the actual travelling actor.
+                if (citizenPlan) continue;
                 var rewritten = false;
                 if ((request.m_Destination.m_Methods & PathMethod.Bicycle) != 0 &&
                     (request.m_Destination.m_Methods & PathMethod.Pedestrian) != 0)
@@ -139,6 +160,8 @@ public partial class BikeshareProbeSystem
             citizen = EntityManager.GetComponentData<Game.Creatures.Resident>(owner).m_Citizen;
         else if (EntityManager.HasComponent<PersonalCar>(owner))
             citizen = EntityManager.GetComponentData<PersonalCar>(owner).m_Keeper;
+        else if (EntityManager.HasComponent<Citizen>(owner))
+            citizen = owner;
         else
             return false;
 
@@ -148,7 +171,7 @@ public partial class BikeshareProbeSystem
             !EntityManager.HasComponent<BicycleOwner>(citizen) ||
             EntityManager.GetComponentData<PersonalCar>(rental.Bike).m_Keeper != citizen ||
             EntityManager.GetComponentData<BicycleOwner>(citizen).m_Bicycle != rental.Bike ||
-            owner != rental.Bike && owner != LeaseActor(rental)) return false;
+            owner != citizen && owner != rental.Bike && owner != LeaseActor(rental)) return false;
         lease = rental;
         return true;
     }

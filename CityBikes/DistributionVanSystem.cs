@@ -198,9 +198,33 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
         }
         _paths.AddQueueWriter(default);
     }
+    private bool IsDeliveryStation(Entity station) =>
+        EntityManager.HasComponent<Game.Buildings.Building>(station) ||
+        (EntityManager.HasComponent<Game.Objects.NetObject>(station) && SidewalkStation.Layout(EntityManager, station,
+            World.GetOrCreateSystemManaged<BikeshareStationPrefabSystem>().SidewalkPrefabs()) != null);
+
     private bool TryStationAccess(Entity station,out Entity road,out float3 access,out float frontDistance,out float width,out float rise)
     {
         road=Entity.Null;access=default;frontDistance=width=-1;rise=float.NaN;
+        if (Live(station) && EntityManager.HasComponent<Game.Objects.Attached>(station) &&
+            EntityManager.HasComponent<Game.Objects.NetObject>(station) && IsDeliveryStation(station) &&
+            EntityManager.HasComponent<Transform>(station))
+        {
+            var attached = EntityManager.GetComponentData<Game.Objects.Attached>(station);
+            var parent = attached.m_Parent;
+            if (!Live(parent) || !EntityManager.HasComponent<Curve>(parent) || !EntityManager.HasComponent<Game.Net.Edge>(parent) ||
+                !math.isfinite(attached.m_CurvePosition) || attached.m_CurvePosition < 0 || attached.m_CurvePosition > 1) return false;
+            var link = EntityManager.GetComponentData<Game.Net.Edge>(parent);
+            if (!Live(link.m_Start) || !Live(link.m_End) || !WalkableRoad(parent)) return false;
+            var position = EntityManager.GetComponentData<Transform>(station).m_Position;
+            access = MathUtils.Position(EntityManager.GetComponentData<Curve>(parent).m_Bezier,attached.m_CurvePosition);
+            frontDistance = math.distance(position,access);
+            width = RoadWidth(parent);
+            rise = position.y-access.y;
+            if (!DistributionPolicy.ValidStationAccess(frontDistance,width) || math.abs(rise)>2f) return false;
+            road = parent;
+            return true;
+        }
         if(!Live(station)||!EntityManager.HasComponent<Game.Buildings.Building>(station)||
             !EntityManager.HasComponent<Transform>(station)||!EntityManager.HasComponent<PrefabRef>(station))return false;
         var building=EntityManager.GetComponentData<Game.Buildings.Building>(station);road=building.m_RoadEdge;
@@ -256,7 +280,7 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
         trip.EndpointLane = last.m_Target;
         trip.EndpointInterval = last.m_TargetDelta;
         if (!LoadingGeometry(trip.EndpointLane, trip.EndpointInterval.y, out trip.Endpoint, trip.Heavy)) return false;
-        trip.EndpointValid = EntityManager.HasComponent<Game.Buildings.Building>(trip.Target) ? StationEndpointValid(trip, trip.Target) :
+        trip.EndpointValid = IsDeliveryStation(trip.Target) ? StationEndpointValid(trip, trip.Target) :
             EntityManager.HasComponent<ParkedCar>(trip.Target) ? PickupAccessProof(trip, trip.Target, out _, out _) :
             EntityManager.HasComponent<CityBikesRecoveryPoint>(trip.Target) && RecoveryAccessProof(trip);
         if (trip.EndpointValid && TryCollectionAnchor(trip.Target, out var anchor) &&
@@ -266,6 +290,39 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
     }
 
     internal bool Arrived(DistributionTrip trip) => AtPickup(trip, trip.Target);
+
+    // The save contains the owned stop marker, but not the route geometry.
+    // Rebuild it only for a van already at the end of its station leg. The
+    // usual street watchdog and the service's arrival check still run.
+    private bool ResumeStationArrival(DistributionTrip trip)
+    {
+        if (!OwnVan(trip) || !Live(trip.Target) || !IsDeliveryStation(trip.Target) ||
+            !EntityManager.HasComponent<Transform>(trip.Target) ||
+            !EntityManager.HasComponent<CarCurrentLane>(trip.Van) ||
+            !EntityManager.HasComponent<Target>(trip.Van) || EntityManager.HasComponent<Unspawned>(trip.Van) ||
+            !Live(trip.LoadingPoint) || !EntityManager.HasComponent<AccessLane>(trip.LoadingPoint)) return false;
+
+        var current = EntityManager.GetComponentData<CarCurrentLane>(trip.Van);
+        var goal = EntityManager.GetComponentData<Target>(trip.Van);
+        var stop = EntityManager.GetComponentData<AccessLane>(trip.LoadingPoint);
+        if (!DistributionPolicy.CanRecheckStationArrival(trip.State, trip.Spawned, goal.m_Target == trip.Target,
+                VehicleUtils.PathEndReached(current), stop.m_CurvePos) ||
+            !LoadingLaneAvailable(trip, stop.m_Lane) ||
+            !LoadingGeometry(stop.m_Lane, stop.m_CurvePos, out var endpoint, trip.Heavy)) return false;
+
+        trip.TargetPosition = EntityManager.GetComponentData<Transform>(trip.Target).m_Position;
+        trip.EndpointLane = stop.m_Lane;
+        trip.EndpointInterval = new float2(stop.m_CurvePos);
+        trip.Endpoint = endpoint;
+        trip.EndpointValid = StationEndpointValid(trip, trip.Target);
+        if (!trip.EndpointValid) return false;
+        int previous = trip.State;
+        trip.State = 2;
+        if (Arrived(trip)) return true;
+        trip.State = previous;
+        trip.EndpointValid = false;
+        return false;
+    }
 
     internal bool AtPickup(DistributionTrip trip, Entity target)
     {
@@ -280,7 +337,7 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
             !VehicleAtLoadingEndpoint(trip, lane.m_Lane, position)) return false;
         if (target == trip.Target && math.distance(EntityManager.GetComponentData<Transform>(target).m_Position, trip.TargetPosition) > 1)
             return false;
-        if (EntityManager.HasComponent<Game.Buildings.Building>(target)) return StationEndpointValid(trip, target);
+        if (IsDeliveryStation(target)) return StationEndpointValid(trip, target);
         if (EntityManager.HasComponent<ParkedCar>(target)) return PickupAccessProof(trip, target, out _, out _);
         return target == trip.Target && EntityManager.HasComponent<CityBikesRecoveryPoint>(target) && RecoveryAccessProof(trip);
     }
@@ -378,8 +435,8 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
         // Report geometry before recovery discards the failed transport request.
         // This is observation only; it never relaxes the physical-arrival checks.
         var targetRoad=Entity.Null;var kind="point";
-        if(Live(trip.Target)&&EntityManager.HasComponent<Game.Buildings.Building>(trip.Target))
-        {kind="station";targetRoad=EntityManager.GetComponentData<Game.Buildings.Building>(trip.Target).m_RoadEdge;}
+        if(Live(trip.Target)&&IsDeliveryStation(trip.Target))
+        {kind="station";TryStationAccess(trip.Target,out targetRoad,out _,out _,out _,out _);}
         else if(Live(trip.Target)&&EntityManager.HasComponent<ParkedCar>(trip.Target))kind="parked bicycle";
         else if(Live(trip.Target)&&EntityManager.HasComponent<CityBikesRecoveryPoint>(trip.Target))kind="stranded cargo";
         if(Live(trip.Target)&&EntityManager.HasComponent<AccessLane>(trip.Target))
@@ -401,6 +458,12 @@ public partial class DistributionVanSystem : GameSystemBase, IDefaultSerializabl
         }
         if (Live(t.Van) && !OwnVan(t))
         { t.Van = Entity.Null; Fail(t, "Saved vehicle ownership marker does not match; unrelated entity left untouched"); return; }
+        if (t.Reload && ResumeStationArrival(t))
+        {
+            t.Reload = false;
+            if (CityBikesDiagnostics.Enabled)
+                Mod.Log.Info($"City Bikes verified saved station arrival: tour={t.Id} vehicle={ProbeJournal.Key(t.Van)} frame={frame}");
+        }
         // Existing saves may contain a collector already stopped in a public lane.
         if ((t.Reload || t.State == 2 || t.State == 3) && RetireVehicleAtUnsafeStop(t))
         {

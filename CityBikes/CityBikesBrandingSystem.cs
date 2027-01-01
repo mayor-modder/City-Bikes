@@ -64,6 +64,8 @@ public partial class CityBikesBrandingSystem : GameSystemBase
     {
         base.OnCreate();
         _prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
+        _sidewalkObjects = GetEntityQuery(ComponentType.ReadOnly<Game.Objects.NetObject>(), ComponentType.ReadOnly<Game.Net.SubLane>(),
+            ComponentType.ReadOnly<PrefabRef>(), ComponentType.ReadOnly<Transform>(), ComponentType.Exclude<Deleted>());
         // Saved native vehicles retain their prefab, but session-only probe tags need not survive a reload.
         _vans = GetEntityQuery(new EntityQueryDesc
         {
@@ -104,6 +106,7 @@ public partial class CityBikesBrandingSystem : GameSystemBase
 
     private void ClearVisuals()
     {
+        ClearSidewalkVisuals();
         foreach (var item in _vanLogos.Values.Concat(_signs.Values)) if (item != null) Object.Destroy(item);
         _vanLogos.Clear(); _signs.Clear(); _signOffsets.Clear();
         ClearVanWrap();
@@ -419,6 +422,7 @@ public partial class CityBikesBrandingSystem : GameSystemBase
     protected override void OnUpdate()
     {
         if (GameManager.instance.gameMode != GameMode.Game || (_failed && UnityEngine.Time.unscaledTime < _nextScan)) return;
+        UpdateSidewalkVisuals();
         try
         {
             if (UnityEngine.Time.unscaledTime >= _nextScan)

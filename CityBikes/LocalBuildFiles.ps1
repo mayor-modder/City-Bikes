@@ -6,7 +6,8 @@ function Get-CityBikesRuntimeFiles {
         'BikesharePrototype_linux_x86_64.so', 'BikesharePrototype_mac_x86_64.bundle'
     }
     foreach ($artwork in @('small-bicycle-storage', 'medium-bicycle-storage', 'large-bicycle-storage',
-            'bicycle-hub', 'large-bicycle-hub', 'underground-bicycle-hub')) {
+            'bicycle-hub', 'large-bicycle-hub', 'underground-bicycle-hub', 'sidewalk-five',
+            'sidewalk-fifteen', 'sidewalk-thirty')) {
         "Icons\$artwork.svg"
     }
 }

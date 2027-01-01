@@ -66,6 +66,8 @@
   "station.BicycleParkingHall03": "City Bikes - Unterirdische Fahrradstation",
   "station.StorageDescription": "Eine Station im Viertel, an der man Fahrräder und E-Scooter ausleihen kann.",
   "station.HubDescription": "Eine große Leihstation für Fahrräder und E-Scooter.",
+  "station.Sidewalk": "City Bikes - Station auf dem Gehweg",
+  "station.SidewalkDescription": "Eine Verleihstation für Fahrräder und E-Scooter auf dem Gehweg.",
   "station.Capacity": "Kapazität: {capacity} Fahrzeuge",
   "van.NAME": "City Bikes-Lieferwagen",
   "van.DESCRIPTION": "Sammelt Leihräder und E-Scooter von City Bikes ein und liefert sie aus.",

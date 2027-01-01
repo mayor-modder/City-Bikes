@@ -66,6 +66,8 @@
   "station.BicycleParkingHall03": "City Bikes - Hub ciclabile sotterraneo",
   "station.StorageDescription": "Una stazione di quartiere per il noleggio di biciclette e monopattini.",
   "station.HubDescription": "Una stazione ad alta capacità per il noleggio di biciclette e monopattini.",
+  "station.Sidewalk": "City Bikes - Stazione sul marciapiede",
+  "station.SidewalkDescription": "Una stazione per il noleggio di biciclette e monopattini sul marciapiede.",
   "station.Capacity": "Capienza: {capacity} veicoli",
   "van.NAME": "Furgone di distribuzione City Bikes",
   "van.DESCRIPTION": "Mezzo City Bikes per il ritiro e la consegna di bici e monopattini a noleggio.",

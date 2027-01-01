@@ -53,6 +53,16 @@ The branding refresh checks the base of each freestanding sign, including its ro
 
 Wall signs and freestanding signs share the same localized artwork. Wall mounting points and sign dimensions are fixed to fit the facade. The stand controls below apply to the three hubs.
 
+## Sidewalk stations
+
+`SidewalkStationModel.cs` builds three levels of detail for each station size. Flat rows share meshes. On slopes and curves, each level follows the same parking lane. The two kiosk signs share the building artwork and appear at the two closest levels. The distant model keeps the dock row and lamp heads.
+
+Each level uses one opaque mesh for the hardware. The face shading comes from a shared 2 × 16 palette so pavement and road markings stay off the paint. The streetlight switch selects the palette. Native lights illuminate the road and sidewalk.
+
+`SidewalkSelection.cs` builds two shared shapes for picking and highlighting, one for a dock and one for the kiosk. Each follows the same point on the fitted lane as its visible counterpart. During a hover, the game substitutes a temporary station. Keep the original renderers attached so the hardware stays still.
+
+Count both sign faces where visible when checking triangle budgets. The game supplies the parked vehicles separately. File scanners cannot see the station meshes generated in memory.
+
 ## Controls
 
 `ModsSettings/BikesharePrototype/branding-control.json` is polled every two real seconds, including while paused. With support diagnostics enabled, `branding-status.txt` reports the shader, sign source, language and number of visible signs.

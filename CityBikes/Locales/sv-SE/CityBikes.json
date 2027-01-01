@@ -66,6 +66,8 @@
   "station.BicycleParkingHall03": "City Bikes – Underjordisk cykelcentral",
   "station.StorageDescription": "En lokal station där man kan hyra cyklar och elsparkcyklar.",
   "station.HubDescription": "En station med plats för många hyrcyklar och elsparkcyklar.",
+  "station.Sidewalk": "City Bikes – Station på trottoaren",
+  "station.SidewalkDescription": "Här kan man hyra cyklar och elsparkcyklar direkt på trottoaren.",
   "station.Capacity": "Kapacitet: {capacity} fordon",
   "van.NAME": "City Bikes – Skåpbil",
   "van.DESCRIPTION": "En skåpbil från City Bikes som hämtar och levererar hyrcyklar och elsparkcyklar.",

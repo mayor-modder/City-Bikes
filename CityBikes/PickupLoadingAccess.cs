@@ -88,7 +88,7 @@ public partial class DistributionVanSystem
     internal LoadingAccess CheckLoadingAccess(Entity bike) => FindLoadingStop(bike, out _, verifyFailure: true);
     private bool TryLoadingStop(Entity target, out LoadingStop best)
     {
-        if (EntityManager.HasComponent<Game.Buildings.Building>(target)) return TryStationLoadingStop(target, out best);
+        if (IsDeliveryStation(target)) return TryStationLoadingStop(target, out best);
         var hasBay = FindLoadingStop(target, out best, verifyFailure: false) == LoadingAccess.Reachable;
         if (hasBay && best.FitsTruck) return true;
         if (FindLoadingStop(target, out var curb, verifyFailure: true) != LoadingAccess.Reachable) return hasBay;
