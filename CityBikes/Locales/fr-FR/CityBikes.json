@@ -66,6 +66,8 @@
   "station.BicycleParkingHall03": "City Bikes - Pôle vélo souterrain",
   "station.StorageDescription": "Une station de quartier pour louer des vélos et des trottinettes.",
   "station.HubDescription": "Une station de grande capacité pour louer des vélos et des trottinettes.",
+  "station.Sidewalk": "City Bikes - Station sur trottoir",
+  "station.SidewalkDescription": "Une station de location de vélos et de trottinettes sur le trottoir.",
   "station.Capacity": "Capacité : {capacity} véhicules",
   "van.NAME": "Camionnette de livraison City Bikes",
   "van.DESCRIPTION": "Véhicule City Bikes chargé de collecter et de livrer les vélos et trottinettes en libre-service.",

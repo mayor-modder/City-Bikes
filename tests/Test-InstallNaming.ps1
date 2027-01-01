@@ -26,7 +26,9 @@ $bikeBackupRoot=$bikeBackupMessage.Substring('Preserved the previous City Bikes 
 if ((Get-FileHash -LiteralPath (Join-Path $bikeBackupRoot 'bikeshareprototype/bikeshareprototype.dll')).Hash -ne $bikeOriginalHash) { throw 'Migration must preserve the exact legacy assembly in the backup.' }
 if (-not (Test-Path -LiteralPath $bikeNew) -or (Test-Path -LiteralPath $bikeOld)) { throw 'Skyve must see one City Bikes folder and no old prototype folder after migration.' }
 if ((Get-FileHash -LiteralPath (Join-Path $bikeNew 'BikesharePrototype.dll')).Hash -ne $bikeBuildHash) { throw 'Migration must install the current assembly.' }
-if (@(Get-ChildItem -LiteralPath (Join-Path $bikeNew 'Icons') -Filter '*.svg').Count -ne 6) { throw 'Migration lost menu artwork.' }
+$sourceIcons=@(Get-ChildItem -LiteralPath (Join-Path $bikeProject 'CityBikes/Assets/Icons') -File -Filter '*.svg' -Name)
+$installedIcons=@(Get-ChildItem -LiteralPath (Join-Path $bikeNew 'Icons') -File -Filter '*.svg' -Name)
+if (Compare-Object -ReferenceObject $sourceIcons -DifferenceObject $installedIcons -CaseSensitive) { throw 'Installed menu artwork differs from the station catalog.' }
 & $bikeInstaller -ModsRoot $bikeMods -Replace
 if (@(Get-ChildItem -LiteralPath $bikeMods -Directory).Count -ne 1) { throw 'Repeated install created another loadable mod copy.' }
 Copy-Item -LiteralPath $bikeBuild -Destination $bikeOld -Recurse

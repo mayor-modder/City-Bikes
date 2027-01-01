@@ -2,7 +2,7 @@
 
 ## Getting started
 
-1. **Place your first station.** Open **Roads → Parking Spaces** (the P tab) and choose one of six City Bikes stations. Make sure delivery vans can reach it from a local street.
+1. **Place your first station.** Open **Roads → Parking Spaces** (the P tab) and choose a City Bikes station. Sidewalk stations fit along the curb and hold 5, 15 or 30 vehicles. Storage buildings and hubs need a lot. Make sure delivery vans can reach it from a local street.
 2. **Open City Bikes.** Select the station to check **Vehicles available**. Let the simulation run, then select the bicycle icon in the upper-left toolbar. The **Rentals** chart counts pickups, including free rides.
 
 ## Borrowing and returning

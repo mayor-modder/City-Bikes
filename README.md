@@ -6,7 +6,7 @@ City Bikes brings shared bicycles and scooters to Cities: Skylines II.
 
 Subscribe on [Paradox Mods](https://mods.paradoxplaza.com/mods/173041/Windows) and enable City Bikes in your playset. To remove City Bikes later, [prepare your save](docs/PLAYER_GUIDE.md#how-do-i-uninstall-city-bikes) before disabling the mod.
 
-1. **Place a station.** Open **Roads → Parking Spaces** (the P tab) and choose one of six City Bikes stations. Make sure delivery vans can reach the station from a local street.
+1. **Place a station.** Open **Roads → Parking Spaces** (the P tab) and choose a City Bikes station. Sidewalk stations fit along the curb and hold 5, 15 or 30 vehicles. Storage buildings and hubs need a lot. Make sure delivery vans can reach the station from a local street.
 2. **Set the fare.** Select the bicycle icon in the upper-left toolbar. Set a citywide fare or make rides free.
 3. **Follow the fleet.** Vans and trucks refill busy stations. Expand the list under **Fleet status** and select an empty station to see how many vehicles are on the way.
 

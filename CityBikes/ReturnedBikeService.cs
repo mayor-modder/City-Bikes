@@ -414,9 +414,10 @@ public partial class BikeshareProbeSystem
             EntityManager.GetComponentData<PersonalCar>(lease.Bike).m_Keeper != lease.Citizen) return false;
         if (!_fleets.MarkIdle(lease.Station.Fleet, lease.Id)) return false;
         lease.ServiceState = 5; AttachCustodian(lease); RestoreProviderBorrower(lease);
+        lease.PlacementPending = false;
         lease.ServiceState = 1; lease.ReturnFrame = frame;
         IndexStationReturn(lease);
-        ProviderEvent("provider_reuse_declined", lease, frame, "Unused returned-bike offer restored to the same parking spot without a source refund.");
+        ProviderEvent("provider_reuse_declined", lease, frame, "Unused offer retained at the same parking spot without a source refund.");
         return true;
     }
 }

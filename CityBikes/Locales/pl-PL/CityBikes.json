@@ -66,6 +66,8 @@
   "station.BicycleParkingHall03": "City Bikes - Podziemny węzeł rowerowy",
   "station.StorageDescription": "Osiedlowa wypożyczalnia rowerów i hulajnóg.",
   "station.HubDescription": "Duża wypożyczalnia rowerów i hulajnóg.",
+  "station.Sidewalk": "City Bikes - Stacja na chodniku",
+  "station.SidewalkDescription": "Wypożyczalnia rowerów i hulajnóg na chodniku.",
   "station.Capacity": "Liczba miejsc: {capacity}",
   "van.NAME": "Dostawczak City Bikes",
   "van.DESCRIPTION": "Pojazd City Bikes do odbioru i dostawy rowerów oraz hulajnóg na wynajem.",

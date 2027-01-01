@@ -66,6 +66,8 @@
   "station.BicycleParkingHall03": "City Bikes - Подземный велосипедный узел",
   "station.StorageDescription": "Районный пункт проката велосипедов и самокатов.",
   "station.HubDescription": "Вместительный пункт проката велосипедов и самокатов.",
+  "station.Sidewalk": "City Bikes - Станция на тротуаре",
+  "station.SidewalkDescription": "Пункт проката велосипедов и самокатов на тротуаре.",
   "station.Capacity": "Количество мест: {capacity}",
   "van.NAME": "Фургон доставки City Bikes",
   "van.DESCRIPTION": "Фургон City Bikes для сбора и доставки прокатных велосипедов и самокатов.",

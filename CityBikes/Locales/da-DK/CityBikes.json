@@ -66,6 +66,8 @@
   "station.BicycleParkingHall03": "City Bikes – Underjordisk cykelcentral",
   "station.StorageDescription": "En lokal station med udlejning af cykler og løbehjul.",
   "station.HubDescription": "En station med plads til mange udlejningscykler og løbehjul.",
+  "station.Sidewalk": "City Bikes – Station på fortovet",
+  "station.SidewalkDescription": "Her kan man leje cykler og løbehjul direkte på fortovet.",
   "station.Capacity": "Kapacitet: {capacity} køretøjer",
   "van.NAME": "City Bikes – Varevogn",
   "van.DESCRIPTION": "En varevogn fra City Bikes, der henter og leverer delecykler og løbehjul.",

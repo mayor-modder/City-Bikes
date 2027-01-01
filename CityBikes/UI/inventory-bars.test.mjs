@@ -102,6 +102,8 @@ test("station split shows public racks and pending registration",async()=>{
   const empty=render({kind:"station",amount:0,capacity:16});
   assert.equal(empty.children[4].props.right,"0");
   assert.equal(empty.children[5].props.right,"0");
+  assert.equal(empty.children[6],false);
+  assert.equal(empty.children[7],false);
   assert.equal(view.children[6].props.left,"Public bicycle parking");
   assert.equal(view.children[7].props.progress,4);assert.equal(view.children[7].props.max,52);
   const pending=render({kind:"stationPending",amount:0,capacity:0,status:"Station initializing"});

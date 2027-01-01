@@ -21,11 +21,14 @@ public partial class BikeshareStationPrefabSystem : GameSystemBase
     private int _lastPrefabCount = -1;
     private readonly HashSet<string> _registered = new HashSet<string>();
     private readonly List<BuildingPrefab> _variants = new List<BuildingPrefab>();
-    internal FixedList128Bytes<Entity> RegisteredEntities()
+    internal FixedList128Bytes<Entity> RegisteredEntities(bool includeSidewalk = false)
     {
         var entities = new FixedList128Bytes<Entity>();
         foreach (var variant in _variants)
             if (_prefabs.TryGetEntity(variant,out var entity)) entities.Add(entity);
+        if (includeSidewalk)
+            foreach (var sidewalk in SidewalkPrefabs())
+                if (sidewalk != Entity.Null) entities.Add(sidewalk);
         return entities;
     }
     public static bool IsBikeshare(string name) => name.StartsWith(Prefix, StringComparison.Ordinal);
@@ -36,10 +39,13 @@ public partial class BikeshareStationPrefabSystem : GameSystemBase
         base.OnCreate();
         _prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
         _buildings = GetEntityQuery(ComponentType.ReadOnly<PrefabData>(), ComponentType.ReadOnly<BuildingData>());
+        _streetObjects = GetEntityQuery(ComponentType.ReadOnly<PrefabData>(), ComponentType.ReadOnly<NetObjectData>(),
+            ComponentType.ReadOnly<StaticObjectData>());
     }
     protected override void OnUpdate()
     {
         CityBikesMenuArtwork.TryRegister();
+        RegisterSidewalk();
         var count = _buildings.CalculateEntityCount();
         if (count == _lastPrefabCount) return;
         _lastPrefabCount = count;

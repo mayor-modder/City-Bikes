@@ -88,7 +88,7 @@ public partial class BikeshareProbeSystem
             var there=transport.CollectionRoadDistance(origin,receiver,tour.Heavy);
             var back=depot==null||!tour.LocalRound||tour.SearchingWiderDelivery?float.PositiveInfinity:
                 transport.CollectionRoadDistance(receiver,depot,tour.Heavy);
-            var fill=(float)(station.Inventory.Stored+station.Inventory.Inbound-station.Inventory.InboundFor(tour.Id))/station.Inventory.Capacity;
+            var fill=(float)(SupplyAt(station)+station.Inventory.Inbound-station.Inventory.InboundFor(tour.Id))/station.Inventory.Capacity;
             var candidate=new DeliveryReceiverCandidate(station.Fleet.Epoch,ReceivingSlots(station,tour.Id),there,back,fill);
             costs.Add(candidate);
             // No other stop can outrank the reserved receiver with room for

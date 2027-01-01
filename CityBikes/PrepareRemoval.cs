@@ -26,9 +26,11 @@ public partial class BikeshareProbeSystem
 
     private void InitializeRemoval()
     {
-        _newBuildings = GetEntityQuery(ComponentType.ReadOnly<Game.Buildings.Building>(),
-            ComponentType.ReadOnly<Created>(), ComponentType.ReadOnly<PrefabRef>(),
-            ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Game.Tools.Temp>());
+        _newBuildings = GetEntityQuery(new EntityQueryDesc {
+            Any = new[] { ComponentType.ReadOnly<Game.Buildings.Building>(), ComponentType.ReadOnly<Game.Objects.NetObject>() },
+            All = new[] { ComponentType.ReadOnly<Created>(), ComponentType.ReadOnly<PrefabRef>() },
+            None = new[] { ComponentType.ReadOnly<Deleted>(), ComponentType.ReadOnly<Game.Tools.Temp>() }
+        });
     }
 
     private void ResetRemoval()
@@ -53,7 +55,7 @@ public partial class BikeshareProbeSystem
                 // Never silently demolish a station placed after cleanup.
                 if (!_newBuildings.IsEmptyIgnoreFilter)
                 {
-                    var stations = World.GetOrCreateSystemManaged<BikeshareStationPrefabSystem>().RegisteredEntities();
+                    var stations = World.GetOrCreateSystemManaged<BikeshareStationPrefabSystem>().RegisteredEntities(true);
                     using var buildings = _newBuildings.ToComponentDataArray<PrefabRef>(Allocator.Temp);
                     foreach (var building in buildings)
                         if (stations.Contains(building.m_Prefab)) { ResetRemoval(); break; }
@@ -233,15 +235,16 @@ public partial class BikeshareProbeSystem
     {
         // Match registered prefabs even for disconnected stations and orphaned
         // collectors. Native bikes share their prefab with privately owned bikes.
-        var stations = World.GetOrCreateSystemManaged<BikeshareStationPrefabSystem>().RegisteredEntities();
-        if (stations.Length != CityBikesStationCatalog.Stations.Count ||
+        var stationSystem = World.GetOrCreateSystemManaged<BikeshareStationPrefabSystem>();
+        var stations = stationSystem.RegisteredEntities(true);
+        if (stationSystem.RegisteredEntities().Length != CityBikesStationCatalog.Stations.Count ||
             !World.GetOrCreateSystemManaged<VanProbePrefabSystem>().TryGetReadyPrefab(out var van) ||
             !World.GetOrCreateSystemManaged<HeavyCollectorPrefabSystem>().TryGetReady(out var tractor, out var trailer))
             throw new InvalidOperationException("Cannot verify City Bikes prefabs.");
         using var query = EntityManager.CreateEntityQuery(new EntityQueryDesc
         {
             All = new[] { ComponentType.ReadOnly<PrefabRef>() },
-            Any = new[] { ComponentType.ReadOnly<Game.Buildings.Building>(), ComponentType.ReadOnly<Vehicle>(),
+            Any = new[] { ComponentType.ReadOnly<Game.Buildings.Building>(), ComponentType.ReadOnly<Game.Objects.NetObject>(), ComponentType.ReadOnly<Vehicle>(),
                 ComponentType.ReadOnly<Car>(), ComponentType.ReadOnly<CarTrailer>(),
                 ComponentType.ReadOnly<CityBikesVan>(), ComponentType.ReadOnly<CityBikesTrailer>() },
             None = new[] { ComponentType.ReadOnly<Game.Tools.Temp>() },

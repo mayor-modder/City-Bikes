@@ -61,6 +61,8 @@ public sealed partial class StationGarageAccessSystem : GameSystemBase
         {
             var projection = new GarageProjection {
                 StationPrefabs = World.GetOrCreateSystemManaged<BikeshareStationPrefabSystem>().RegisteredEntities(),
+                DockLanePrefab = World.GetOrCreateSystemManaged<BikeshareStationPrefabSystem>().DockLanePrefab,
+                DockReturns = service.CanRouteDockReturns,
                 Garages = GetComponentLookup<GarageLane>(true), Connections = GetComponentLookup<ConnectionLane>(true),
                 Owners = GetComponentLookup<Owner>(true), Prefabs = GetComponentLookup<Game.Prefabs.PrefabRef>(true),
                 Deleted = GetComponentLookup<Deleted>(true)
@@ -178,8 +180,13 @@ public partial class BikeshareProbeSystem
             {
                 var step=elements[i];
                 if(i==first&&(step.m_Target==parkedLane||step.m_Target==currentLane))continue;
-                if(_garageReview.Contains(step.m_Target)&&StationGarageRouting.IsParkingApproach(step.m_TargetDelta.x,step.m_TargetDelta.y))
-                {path.m_State|=PathFlags.Obsolete;EntityManager.SetComponentData(owner,path);break;}
+                if (!_garageReview.Contains(step.m_Target) ||
+                    !StationGarageRouting.IsParkingApproach(step.m_TargetDelta.x,step.m_TargetDelta.y)) continue;
+                if (CanRouteDockReturns && IsDedicatedDock(step.m_Target) &&
+                    TryResolveRentalPathOwner(owner, out _)) continue;
+                path.m_State |= PathFlags.Obsolete;
+                EntityManager.SetComponentData(owner, path);
+                break;
             }
         }
         _garageReview.Clear();

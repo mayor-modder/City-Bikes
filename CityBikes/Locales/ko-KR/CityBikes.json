@@ -66,6 +66,8 @@
   "station.BicycleParkingHall03": "City Bikes - 지하 자전거 거점",
   "station.StorageDescription": "자전거와 전동 킥보드를 빌릴 수 있는 동네 대여소입니다.",
   "station.HubDescription": "자전거와 전동 킥보드를 많이 보관할 수 있는 대형 대여소입니다.",
+  "station.Sidewalk": "City Bikes - 보도 위 대여소",
+  "station.SidewalkDescription": "보도에 설치하는 자전거 및 전동 킥보드 대여소입니다.",
   "station.Capacity": "수용 대수: {capacity}대",
   "van.NAME": "City Bikes 배송 차량",
   "van.DESCRIPTION": "공유 자전거와 전동 킥보드를 수거하고 배송하는 City Bikes 차량입니다.",

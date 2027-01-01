@@ -49,6 +49,9 @@ public partial class BikeshareProbeSystem
         }
         if(lease.ServiceState!=1||lease.StationStock||!Live(lease.Bike)||!EntityManager.HasComponent<ParkedCar>(lease.Bike))return false;
         var lane=EntityManager.GetComponentData<ParkedCar>(lease.Bike).m_Lane;
+        // A sidewalk dock lends the parked vehicle directly. Do not convert it
+        // into virtual garage stock or run the path-only return timer.
+        if(IsDedicatedDock(lane))return true;
         if(!IsCityBikesGarage(lane))return false;
         // Exterior racks never spend this budget or inherit its cooldown. Bound
         // old-save migrations without scanning an entire station tree every frame.

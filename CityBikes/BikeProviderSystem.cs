@@ -66,6 +66,7 @@ public partial class BikeshareProbeSystem
             ProviderEvent("provider_session_ended", null, frame, "Session accounts ended on city load.", station);
         ClearProviderLeases(); _offerHistory.Clear(); _stations.Clear(); _fleets.Clear();
         _parkingOccupancy.Clear(); _pickupGrid.Clear();_returnedGrid.Clear(250);_stationReturns.Clear();_offerWork.Reset();
+        _hasSidewalkDocks = false;
         _providerScanTicks=0;_providerScanSamples=_providerActorCount=_providerParkedCount=0;_providerScanMaxMs=0;_returnScanTicks=0;_returnScanSamples=0;_returnScanMaxMs=0;_returnFullChecks=0;_returnFullChecksTotal=0;_returnLeasesTotal=0;
         _restoreOwnership = false; _legacyScanPending = true; _legacyStations.Clear(); _unresolvedLegacyBuildings.Clear();
         ResetFareRouteComparisons();
@@ -100,6 +101,7 @@ public partial class BikeshareProbeSystem
         // Saved accounts need readiness restored even when the user disables new offers.
         if (_lastStationRefresh == 0 || frame - _lastStationRefresh >= 1024)
         { RefreshStations(frame); _lastStationRefresh = frame; }
+        if (Removal == RemovalPhase.Idle) StockSidewalkDocks(frame);
         _offerBudget.Reset(); _providerOfferBudgetLimited=false; _providerOfferMilliseconds=0;
         var fare = _economy.Fare;
         if (Removal == RemovalPhase.Idle && _journal.Configuration.providerEnabled && CanStartFareRoute(fare))
@@ -156,6 +158,7 @@ public partial class BikeshareProbeSystem
                     (connection.m_Flags & access) != access || garage.m_VehicleCapacity == 0) continue;
                 AddPickup(grouped, lane, garage.m_VehicleCapacity, true);
             }
+        AddSidewalkPickups(grouped);
         foreach (var station in _stations.Values) { station.Ready = false; station.Pickups.Clear(); }
         var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
         foreach (var pair in grouped)
@@ -164,6 +167,7 @@ public partial class BikeshareProbeSystem
             {
                 if(!TryResolveProviderPrefab(pair.Key,out var prefab))continue;
                 var capacity = StationParking(pair.Key).IndoorCapacity;
+                if (SidewalkLayout.Find(prefab.name) is { } layout && !layout.Accepts(capacity, pair.Value.Count)) continue;
                 if (capacity < 1 || capacity > 65535) continue;
                 station = new ProviderStation { Building = pair.Key,
                     Prefab = prefab.name,
@@ -179,6 +183,7 @@ public partial class BikeshareProbeSystem
                         note = pickup.Garage ? "Garage" : "Surface bicycle parking" });
             }
             var currentCapacity = StationParking(pair.Key).IndoorCapacity;
+            if (station.Sidewalk is { } dock && !dock.Accepts(currentCapacity, pair.Value.Count)) continue;
             if (currentCapacity < 1 || currentCapacity > 65535) continue;
             if (currentCapacity != station.Inventory.Capacity)
             {
@@ -187,6 +192,7 @@ public partial class BikeshareProbeSystem
                 ServiceEvent("dock_capacity_changed", null, null, $"Account {station.Fleet.Epoch}: docking={currentCapacity}, finite allocation={station.Inventory.FleetSize}");
             }
             station.Pickups.AddRange(pair.Value); station.Ready = true;
+            if (station.Sidewalk != null) EnableSidewalkRouting(pair.Value[0].Lane);
         }
         _isolatedStations.Clear();
         foreach (var station in _stations.Values)
@@ -213,7 +219,10 @@ public partial class BikeshareProbeSystem
         _pickupGrid.Clear();
         foreach (var station in _stations.Values)
         {
-            if (!station.Ready || station.Inventory.Stored == 0 || !Live(station.Building)) continue;
+            // Sidewalk stock must be parked and registered in the returned grid
+            // before lending. Never spawn a second copy as a fresh offer.
+            if (!station.Ready || station.Sidewalk != null ||
+                station.Inventory.Stored == 0 || !Live(station.Building)) continue;
             // Keep the proven garage pickup where a facility has both garage and surface lanes.
             var freeGarage = station.Pickups.Exists(p => p.Garage && SourceOccupancy(p.Lane) < p.Capacity);
             foreach (var pickup in station.Pickups)
@@ -271,7 +280,8 @@ public partial class BikeshareProbeSystem
         var returned = ClosestReturned(position);
         if (!hasStation && returned == null) return false;
         if (!CanQuoteFare(household, fare)) return false;
-        if (returned != null && (!hasStation || math.distancesq(position, EntityManager.GetComponentData<Transform>(returned.Bike).m_Position) <
+        if (returned != null && (!hasStation ||
+            math.distancesq(position, EntityManager.GetComponentData<Transform>(returned.Bike).m_Position) <
             math.distancesq(position, parking.Position)))
         {
             station = returned.Station;
@@ -521,9 +531,15 @@ public partial class BikeshareProbeSystem
     {
         if (lease.ServiceState != 0 || lease.Returning || !EntityManager.HasComponent<ParkedCar>(lease.Bike)) return;
         if (!EntityManager.HasBuffer<Passenger>(lease.Bike)||EntityManager.GetBuffer<Passenger>(lease.Bike).Length!=0)return;
-        if (!lease.Rented && lease.ReusedFrom.Length > 0) { ReturnDeclinedReuse(lease, frame); return; }
-        RestoreProviderBorrower(lease);
         var lane = EntityManager.GetComponentData<ParkedCar>(lease.Bike).m_Lane;
+        // A corrected surface offer is already a real parked vehicle. Hand it
+        // back in place without deleting it or rebuilding its parking edge.
+        if (!lease.Rented && (lease.ReusedFrom.Length > 0 || IsDedicatedDock(lane)))
+        {
+            ReturnDeclinedReuse(lease, frame);
+            return;
+        }
+        RestoreProviderBorrower(lease);
         if (Live(lane) && !EntityManager.HasComponent<PathfindUpdated>(lane)) EntityManager.AddComponent<PathfindUpdated>(lane);
         if (!EntityManager.HasComponent<Deleted>(lease.Bike)) EntityManager.AddComponent<Deleted>(lease.Bike);
         lease.Returning = true;

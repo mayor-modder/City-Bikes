@@ -66,6 +66,8 @@
   "station.BicycleParkingHall03": "City Bikes - 地下自行车枢纽",
   "station.StorageDescription": "提供自行车和滑板车租赁服务的社区站点。",
   "station.HubDescription": "可容纳大量自行车和滑板车的租赁站点。",
+  "station.Sidewalk": "City Bikes - 人行道租赁站",
+  "station.SidewalkDescription": "设在人行道上的自行车和滑板车租赁站。",
   "station.Capacity": "可容纳 {capacity} 辆车",
   "van.NAME": "City Bikes 调度车",
   "van.DESCRIPTION": "负责收送共享自行车和电动滑板车的 City Bikes 车辆。",

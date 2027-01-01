@@ -66,6 +66,8 @@
   "station.BicycleParkingHall03": "City Bikes - Ondergronds fietsknooppunt",
   "station.StorageDescription": "Een buurtstation waar je fietsen en steps kunt huren.",
   "station.HubDescription": "Een groot verhuurstation met ruimte voor veel fietsen en steps.",
+  "station.Sidewalk": "City Bikes - Station op de stoep",
+  "station.SidewalkDescription": "Een verhuurstation voor fietsen en steps op de stoep.",
   "station.Capacity": "Capaciteit: {capacity} voertuigen",
   "van.NAME": "Bestelwagen van City Bikes",
   "van.DESCRIPTION": "Voertuig van City Bikes dat deelfietsen en deelsteps ophaalt en aflevert.",

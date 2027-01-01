@@ -84,6 +84,9 @@ internal static class DistributionPolicy
     public static bool ValidLoadingArrival(bool onLoadingLane, float endpointDistance) =>
         onLoadingLane && endpointDistance >= 0 && endpointDistance <= LoadingEndpointTolerance;
 
+    internal static bool CanRecheckStationArrival(int state, bool spawned, bool sameTarget, bool pathEnd, float delta) =>
+        (state == 1 || state == 2) && spawned && sameTarget && pathEnd && delta >= 0 && delta <= 1;
+
     // A one-lane continuation can keep the previous stop's EndReached bit.
     // Only a new leg with physical travel left may ask navigation to check again.
     public static bool RecheckSameLaneEnd(int elements, bool onLane, bool rechecked,

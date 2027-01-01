@@ -66,6 +66,8 @@
   "station.BicycleParkingHall03": "City Bikes - 地下自転車拠点",
   "station.StorageDescription": "自転車や電動キックボードを借りられる街なかのステーション。",
   "station.HubDescription": "自転車や電動キックボードを多数そろえた大型ステーション。",
+  "station.Sidewalk": "City Bikes - 歩道のステーション",
+  "station.SidewalkDescription": "歩道に設置できる自転車と電動キックボードのレンタルステーション。",
   "station.Capacity": "収容台数：{capacity}台",
   "van.NAME": "City Bikes 配送車",
   "van.DESCRIPTION": "シェア自転車と電動キックボードを回収・配送する City Bikes の車両です。",

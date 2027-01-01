@@ -38,4 +38,8 @@
   <ItemGroup><Compile Include="..\CityBikes\ReturnScanSchedule.cs" Link="ReturnScanSchedule.cs" /></ItemGroup>
   <ItemGroup><Compile Include="..\CityBikes\BikeshareEconomy.cs" Link="BikeshareEconomy.cs" /></ItemGroup>
   <ItemGroup><Compile Include="..\CityBikes\BikeshareRentalHistory.cs" Link="BikeshareRentalHistory.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\CityBikes\SidewalkStockPolicy.cs" Link="SidewalkStockPolicy.cs" />
+    <Compile Include="..\CityBikes\SidewalkProfile.cs" Link="SidewalkProfile.cs" />
+  </ItemGroup>
 </Project>

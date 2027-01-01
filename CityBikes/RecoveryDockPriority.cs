@@ -36,9 +36,9 @@ public partial class BikeshareProbeSystem
             var stock = station.Inventory;
             if (!station.Ready || station.LegacyQuarantined || station.LocalParkingHolds > 0 ||
                 !Live(station.Building) || stock.FreeDeliverySlots < 1 ||
-                stock.Stored + stock.Inbound >= DistributionPolicy.Target(stock.Capacity, false,
+                SupplyAt(station) + stock.Inbound >= DistributionPolicy.Target(stock.Capacity, false,
                     _distribution.dayTargetPercent, _distribution.nightTargetPercent)) continue;
-            float fill = (float)(stock.Stored + stock.Inbound) / stock.Capacity;
+            float fill = (float)(SupplyAt(station) + stock.Inbound) / stock.Capacity;
             if (fill >= lowest || Accessible(station) || PhysicalSlots(station, "") < 1) continue;
             best = station;
             lowest = fill;
@@ -103,7 +103,8 @@ public partial class BikeshareProbeSystem
         // Use the same source occupancy that protects new rentals.
         var physical = inventory.Capacity - inventory.Stored - inventory.Inbound;
         foreach (var pickup in station.Pickups)
-            if (pickup.Garage && (physical -= SourceOccupancy(pickup.Lane)) <= 0) return false;
+            if ((pickup.Garage || station.Sidewalk != null) &&
+                (physical -= SourceOccupancy(pickup.Lane)) <= 0) return false;
         if (!_cargoDockPriority.TryGetValue(station, out int priority)) return true;
         return CargoDepotPolicy.MayUseDock(free, priority, inventory.Stored, inventory.Capacity,
             _simulation.frameIndex, _cargoPriorityFrame, _firstCargoPlan);

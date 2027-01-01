@@ -1,5 +1,11 @@
 # City Bikes changelog
 
+## 1.4.0
+
+### Sidewalk stations
+
+Open **Roads → Parking Spaces** and choose a sidewalk station with 5, 15 or 30 spaces. Place it along the curb without taking up a building lot. The docks follow the slope and curve of the street, and built-in lights illuminate the station at night.
+
 ## 1.3.0
 
 ### Station activity

@@ -18,6 +18,8 @@ internal struct GarageProjectionResult
 internal struct GarageProjection
 {
     public FixedList128Bytes<Entity> StationPrefabs;
+    public Entity DockLanePrefab;
+    public bool DockReturns;
     [ReadOnly] public ComponentLookup<GarageLane> Garages;
     [ReadOnly] public ComponentLookup<ConnectionLane> Connections;
     [ReadOnly] public ComponentLookup<Owner> Owners;
@@ -25,8 +27,17 @@ internal struct GarageProjection
     [ReadOnly] public ComponentLookup<Deleted> Deleted;
     public NativeList<GarageProjectionResult> Results;
 
-    public bool Apply(Entity lane, PathNode start, PathNode end, PathSpecification primary, ref PathSpecification secondary)
+    public bool Apply(Entity lane, PathNode start, PathNode end, ref PathSpecification primary, ref PathSpecification secondary)
     {
+        // A roadside station is a surface lane. The game can put its parking
+        // specification on either edge. Never modify ordinary street parking.
+        if (DockLanePrefab != Entity.Null && Prefabs.TryGetComponent(lane, out var lanePrefab) &&
+            lanePrefab.m_Prefab == DockLanePrefab)
+        {
+            var changed = SharedDock(ref primary) | SharedDock(ref secondary);
+            Results.Add(new GarageProjectionResult { Lane = lane, Supported = changed });
+            return changed;
+        }
         if (!Garages.HasComponent(lane) || !Connections.TryGetComponent(lane,out var connection) ||
             connection.m_RoadTypes != RoadTypes.Bicycle) return false;
         var owner = lane;
@@ -46,6 +57,16 @@ internal struct GarageProjection
         }
         return false;
     }
+
+    private bool SharedDock(ref PathSpecification edge)
+    {
+        if (edge.m_Methods != PathMethod.BicycleParking) return false;
+        if (DockReturns)
+            edge.m_RestrictedVehicles |= SidewalkRouting.PrivateBicycle;
+        else
+            edge.m_Flags = StationGarageRouting.PickupOnly(edge.m_Flags) & ~EdgeFlags.AllowEnter;
+        return true;
+    }
 }
 
 [BurstCompile]
@@ -58,7 +79,7 @@ internal struct ProjectGarageCreates : IJob
         for (int i=0; i<Rows.Length; i++)
         {
             var row = Rows[i];
-            if (Projection.Apply(row.m_Owner,row.m_SecondaryStartNode,row.m_SecondaryEndNode,row.m_Specification,ref row.m_SecondarySpecification))
+            if (Projection.Apply(row.m_Owner,row.m_SecondaryStartNode,row.m_SecondaryEndNode,ref row.m_Specification,ref row.m_SecondarySpecification))
                 Rows[i] = row;
         }
     }
@@ -74,7 +95,7 @@ internal struct ProjectGarageUpdates : IJob
         for (int i=0; i<Rows.Length; i++)
         {
             var row = Rows[i];
-            if (Projection.Apply(row.m_Owner,row.m_SecondaryStartNode,row.m_SecondaryEndNode,row.m_Specification,ref row.m_SecondarySpecification))
+            if (Projection.Apply(row.m_Owner,row.m_SecondaryStartNode,row.m_SecondaryEndNode,ref row.m_Specification,ref row.m_SecondarySpecification))
                 Rows[i] = row;
         }
     }

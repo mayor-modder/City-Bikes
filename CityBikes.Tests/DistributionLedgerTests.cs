@@ -147,6 +147,16 @@ internal static class DistributionLedgerTests
         check(!DistributionPolicy.ValidOffStreetStop(true, 30, 10, 14, 12, heavy: true), "A tractor and its trailer need more clearance than a van");
         check(DistributionPolicy.ValidOffStreetStop(true, 30, 10, 24, 25, heavy: true), "A full-size truck can use a sufficiently long and set-back lane");
         check(!DistributionPolicy.ValidLoadingArrival(false, 1), "A nearby travel lane cannot pass arrival verification");
+        for (var legState = 0; legState <= 4; legState++)
+            check(DistributionPolicy.CanRecheckStationArrival(legState, true, true, true, .6f) == (legState == 1 || legState == 2),
+                "Only a driving or arrived leg can be rechecked on reload");
+        check(!DistributionPolicy.CanRecheckStationArrival(2, false, true, true, .6f) &&
+              !DistributionPolicy.CanRecheckStationArrival(2, true, false, true, .6f) &&
+              !DistributionPolicy.CanRecheckStationArrival(2, true, true, false, .6f),
+              "An unspawned van, changed destination or unfinished route cannot resume arrival");
+        foreach (var delta in new[] { -.01f, 1.01f, float.NaN, float.PositiveInfinity })
+            check(!DistributionPolicy.CanRecheckStationArrival(1, true, true, true, delta),
+                "An invalid stop position cannot resume arrival");
         check(!DistributionPolicy.ValidLoadingArrival(true, 6), "The vehicle must physically reach the loading point");
         check(DistributionPolicy.ValidLoadingArrival(true, 2), "Arrival on the exact off-street lane can serve the stop");
         check(DistributionPolicy.ValidCurbArrival(true, true, 1.5f, 0),

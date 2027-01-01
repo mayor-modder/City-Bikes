@@ -403,8 +403,8 @@ export default function register(registry) {
     kind==="vehicle"&&!!destinationLabel&&entityRow(t(stateKeys[destinationLabel], destinationLabel), destination, destinationEntity, destinationText||t("ui.awaiting","Awaiting destination")),
     kind==="station"&&createElement(InfoRow,{left:t("ui.incoming","Vehicles on the way"),right:number(incoming)}),
     kind==="station"&&createElement(InfoRow,{left:t("ui.stationRentals","Rentals in the last 24 hours"),right:number(rentals)}),
-    kind!=="vehicle"&&createElement(InfoRow,{left:t("ui.parking","Public bicycle parking")}),
-    kind!=="vehicle"&&createElement(CapacityBar,{progress:publicParked,max:publicCapacity,plain:true},t("ui.spaces","{count} / {capacity} spaces",{count:publicParked,capacity:publicCapacity})));
+    kind!=="vehicle"&&publicCapacity>0&&createElement(InfoRow,{left:t("ui.parking","Public bicycle parking")}),
+    kind!=="vehicle"&&publicCapacity>0&&createElement(CapacityBar,{progress:publicParked,max:publicCapacity,plain:true},t("ui.spaces","{count} / {capacity} spaces",{count:publicParked,capacity:publicCapacity})));
   };
   const LocalizedEntityName=registry.get("game-ui/common/localization/localized-entity-name.tsx","LocalizedEntityName");
   function selectOnly(entity) {

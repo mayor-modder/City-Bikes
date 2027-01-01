@@ -66,6 +66,8 @@
   "station.BicycleParkingHall03": "City Bikes - Underground Bicycle Hub",
   "station.StorageDescription": "A neighborhood station offering bikes and scooters for rent.",
   "station.HubDescription": "A high-capacity bike and scooter rental station.",
+  "station.Sidewalk": "City Bikes - Sidewalk Station",
+  "station.SidewalkDescription": "A bike and scooter rental station on the sidewalk.",
   "station.Capacity": "Capacity: {capacity} vehicles",
   "van.NAME": "City Bikes Distribution Van",
   "van.DESCRIPTION": "City Bikes fleet vehicle for collecting and delivering shared bicycles and scooters.",

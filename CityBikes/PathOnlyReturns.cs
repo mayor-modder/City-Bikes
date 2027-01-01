@@ -10,7 +10,7 @@ public partial class BikeshareProbeSystem
 {
     private int _pathReturnChecks;
     private bool PathReturnHomeReady(ProviderLease lease)=>lease.Station.Ready&&!lease.Station.LegacyQuarantined&&
-        Live(lease.Station.Building)&&EntityManager.HasComponent<Game.Buildings.Building>(lease.Station.Building);
+        IsCityBikesStation(lease.Station.Building);
     private int PathReturnNativeSlots(ProviderLease lease,string reservation="")
     {
         if(!PathReturnHomeReady(lease))return 0;

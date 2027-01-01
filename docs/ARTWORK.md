@@ -6,7 +6,7 @@ The toolbar bicycle uses Google’s Material Icons `directions_bike` under Apach
 
 ## Source files
 
-- `CityBikes/Assets/Icons` contains six SVGs for the construction menu. Keep the packaged `Icons` folder beside the DLL.
+- `CityBikes/Assets/Icons` contains nine SVGs for the construction menu. Keep the packaged `Icons` folder beside the DLL.
 - `CityBikes/Assets/Branding` contains the wordmark, sign and van wrap. The mod embeds the images and localized lettering. See [the branding guide](https://github.com/mayor-modder/City-Bikes/blob/main/CityBikes/BRANDING.md) for placement and testing.
 
 ## Station lettering
